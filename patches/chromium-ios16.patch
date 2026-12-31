@@ -1,0 +1,2218 @@
+diff --git a/ios/chrome/browser/ai_prototyping/ttc/model/audio/ttc_audio_session_controller.mm b/ios/chrome/browser/ai_prototyping/ttc/model/audio/ttc_audio_session_controller.mm
+index ceb0765..8153b77 100644
+--- a/ios/chrome/browser/ai_prototyping/ttc/model/audio/ttc_audio_session_controller.mm
++++ b/ios/chrome/browser/ai_prototyping/ttc/model/audio/ttc_audio_session_controller.mm
+@@ -530,14 +530,26 @@ NSError* CreateControllerError(TTCAudioSessionControllerErrorCode code,
+ - (void)requestMicrophonePermissionWithCompletion:
+     (void (^)(BOOL granted))completion {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
+-  AVAudioApplication* app = [AVAudioApplication sharedInstance];
+-  if (app.recordPermission == AVAudioApplicationRecordPermissionGranted) {
++  BOOL granted;
++  BOOL denied;
++  if (@available(iOS 17, *)) {
++    AVAudioApplicationRecordPermission permission =
++        [AVAudioApplication sharedInstance].recordPermission;
++    granted = permission == AVAudioApplicationRecordPermissionGranted;
++    denied = permission == AVAudioApplicationRecordPermissionDenied;
++  } else {
++    AVAudioSessionRecordPermission permission =
++        [AVAudioSession sharedInstance].recordPermission;
++    granted = permission == AVAudioSessionRecordPermissionGranted;
++    denied = permission == AVAudioSessionRecordPermissionDenied;
++  }
++  if (granted) {
+     if (completion) {
+       completion(YES);
+     }
+     return;
+   }
+-  if (app.recordPermission == AVAudioApplicationRecordPermissionDenied) {
++  if (denied) {
+     if (completion) {
+       completion(NO);
+     }
+@@ -554,7 +566,11 @@ NSError* CreateControllerError(TTCAudioSessionControllerErrorCode code,
+   }
+ 
+   DCHECK(completion);
+-  [AVAudioApplication requestRecordPermissionWithCompletionHandler:completion];
++  if (@available(iOS 17, *)) {
++    [AVAudioApplication requestRecordPermissionWithCompletionHandler:completion];
++  } else {
++    [[AVAudioSession sharedInstance] requestRecordPermission:completion];
++  }
+ }
+ 
+ // Handles the result of the microphone permission prompt.
+diff --git a/ios/chrome/browser/alert_view/ui_bundled/alert_view_controller.mm b/ios/chrome/browser/alert_view/ui_bundled/alert_view_controller.mm
+index 133f228..b885550 100644
+--- a/ios/chrome/browser/alert_view/ui_bundled/alert_view_controller.mm
++++ b/ios/chrome/browser/alert_view/ui_bundled/alert_view_controller.mm
+@@ -437,9 +437,11 @@ UIButton* GetButtonForAction(AlertAction* action) {
+       [self.contentView.widthAnchor constraintEqualToConstant:GetAlertWidth()];
+   _contentViewWidthConstraint.priority = UILayoutPriorityRequired - 1;
+ 
+-  [self
+-      registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
+-                   withAction:@selector(preferredContentSizeCategoryDidChange)];
++  if (@available(iOS 17, *)) {
++    [self
++        registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
++                     withAction:@selector(preferredContentSizeCategoryDidChange)];
++  }
+   _contentViewWidthConstraint.active = YES;
+   PositionContentViewInParentView(self.contentView, self.view);
+ 
+@@ -658,20 +660,24 @@ UIButton* GetButtonForAction(AlertAction* action) {
+              name:UIKeyboardWillHideNotification
+            object:nil];
+ 
+-  NSArray<UITrait>* traits = TraitCollectionSetForTraits(@[
+-    UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
+-    UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
+-    UITraitUserInterfaceLevel.class
+-  ]);
+-  __weak __typeof(self) weakSelf = self;
+-  UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
+-                                   UITraitCollection* previousCollection) {
+-    [weakSelf updateBorderColorOnTraitChange:previousCollection];
+-  };
+-  [self registerForTraitChanges:traits withHandler:handler];
++  if (@available(iOS 17, *)) {
++    NSArray<UITrait>* traits = TraitCollectionSetForTraits(@[
++      UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
++      UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
++      UITraitUserInterfaceLevel.class
++    ]);
++    __weak __typeof(self) weakSelf = self;
++    UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
++                                     UITraitCollection* previousCollection) {
++      [weakSelf updateBorderColorOnTraitChange:previousCollection];
++    };
++    [self registerForTraitChanges:traits withHandler:handler];
++  }
+ 
+-  [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
+-                     withAction:@selector(selectImageForCurrentStyle)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
++                       withAction:@selector(selectImageForCurrentStyle)];
++  }
+ }
+ 
+ #pragma mark - Getters
+@@ -1138,4 +1144,21 @@ UIButton* GetButtonForAction(AlertAction* action) {
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateBorderColorOnTraitChange:previousTraitCollection];
++  if (![previousTraitCollection.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) {
++    [self preferredContentSizeCategoryDidChange];
++  }
++  if (previousTraitCollection.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
++    [self selectImageForCurrentStyle];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/authentication/age_mismatch_signout/ui/age_mismatch_signout_view_controller.mm b/ios/chrome/browser/authentication/age_mismatch_signout/ui/age_mismatch_signout_view_controller.mm
+index 83fcebe..ba0a1b7 100644
+--- a/ios/chrome/browser/authentication/age_mismatch_signout/ui/age_mismatch_signout_view_controller.mm
++++ b/ios/chrome/browser/authentication/age_mismatch_signout/ui/age_mismatch_signout_view_controller.mm
+@@ -200,9 +200,23 @@ constexpr CGFloat kDefaultSubtitleBottomMargin = 22.0;
+ 
+ #pragma mark - UITextViewDelegate
+ 
++- (BOOL)textView:(UITextView*)textView
++    shouldInteractWithURL:(NSURL*)URL
++                  inRange:(NSRange)characterRange
++              interaction:(UITextItemInteraction)interaction {
++  if (interaction == UITextItemInteractionInvokeDefaultAction) {
++    if (textView != self.subtitleTextView ||
++        ![self.delegate respondsToSelector:@selector(didTapURLInDisclaimer:)]) {
++      return YES;
++    }
++    [self.delegate didTapURLInDisclaimer:URL];
++  }
++  return NO;
++}
++
+ - (UIAction*)textView:(UITextView*)textView
+     primaryActionForTextItem:(UITextItem*)textItem
+-               defaultAction:(UIAction*)defaultAction {
++               defaultAction:(UIAction*)defaultAction API_AVAILABLE(ios(17.0)) {
+   if (textView == self.subtitleTextView) {
+     NSURL* URL = textItem.link;
+     if ([self.delegate respondsToSelector:@selector(didTapURLInDisclaimer:)]) {
+diff --git a/ios/chrome/browser/autofill/ui_bundled/cells/card_unmask_header_item.mm b/ios/chrome/browser/autofill/ui_bundled/cells/card_unmask_header_item.mm
+index 92b83ca..aa1209e 100644
+--- a/ios/chrome/browser/autofill/ui_bundled/cells/card_unmask_header_item.mm
++++ b/ios/chrome/browser/autofill/ui_bundled/cells/card_unmask_header_item.mm
+@@ -120,8 +120,10 @@ const CGFloat kGooglePayBadgeHeight = 16;
+                          constant:-kTableViewLargeVerticalSpacing],
+     ]];
+ 
+-    [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
+-                       withAction:@selector(userInterfaceStyleDidChange)];
++    if (@available(iOS 17, *)) {
++      [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
++                         withAction:@selector(userInterfaceStyleDidChange)];
++    }
+   }
+   return self;
+ }
+@@ -193,4 +195,17 @@ const CGFloat kGooglePayBadgeHeight = 16;
+   // Update google pay image to the asset corresponding to light/dark mode.
+   _googlePayBadgeImageView.image = [self googlePayBadgeImage];
+ }
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
++    [self userInterfaceStyleDidChange];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/bubble/ui_bundled/bubble_view.mm b/ios/chrome/browser/bubble/ui_bundled/bubble_view.mm
+index 0574b2d..086b234 100644
+--- a/ios/chrome/browser/bubble/ui_bundled/bubble_view.mm
++++ b/ios/chrome/browser/bubble/ui_bundled/bubble_view.mm
+@@ -466,27 +466,29 @@ UIStackView* PageControl(BubblePageControlPage page,
+ 
+     self.isAccessibilityElement = YES;
+ 
+-    __weak __typeof(self) weakSelf = self;
+-    NSArray<UITrait>* styleTraits = @[
+-      UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
+-      UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
+-      UITraitUserInterfaceLevel.class
+-    ];
+-    UITraitChangeHandler styleHandler =
+-        ^(id<UITraitEnvironment> traitEnvironment,
+-          UITraitCollection* previousCollection) {
+-          [weakSelf maybeChangeArrowColor:previousCollection];
+-        };
+-    [weakSelf registerForTraitChanges:styleTraits withHandler:styleHandler];
+-
+-    UITraitChangeHandler sizeHandler =
+-        ^(id<UITraitEnvironment> traitEnvironment,
+-          UITraitCollection* previousCollection) {
+-          [weakSelf updateFonts];
+-        };
+-    [weakSelf
+-        registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
+-                    withHandler:sizeHandler];
++    if (@available(iOS 17, *)) {
++      __weak __typeof(self) weakSelf = self;
++      NSArray<UITrait>* styleTraits = @[
++        UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
++        UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
++        UITraitUserInterfaceLevel.class
++      ];
++      UITraitChangeHandler styleHandler =
++          ^(id<UITraitEnvironment> traitEnvironment,
++            UITraitCollection* previousCollection) {
++            [weakSelf maybeChangeArrowColor:previousCollection];
++          };
++      [weakSelf registerForTraitChanges:styleTraits withHandler:styleHandler];
++
++      UITraitChangeHandler sizeHandler =
++          ^(id<UITraitEnvironment> traitEnvironment,
++            UITraitCollection* previousCollection) {
++            [weakSelf updateFonts];
++          };
++      [weakSelf
++          registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
++                      withHandler:sizeHandler];
++    }
+   }
+   return self;
+ }
+@@ -1079,4 +1081,16 @@ UIStackView* PageControl(BubblePageControlPage page,
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self maybeChangeArrowColor:previousTraitCollection];
++  [self updateFonts];
++}
++
+ @end
+diff --git a/ios/chrome/browser/bubble/ui_bundled/gesture_iph/gesture_in_product_help_view.mm b/ios/chrome/browser/bubble/ui_bundled/gesture_iph/gesture_in_product_help_view.mm
+index 3fa9fc0..b363442 100644
+--- a/ios/chrome/browser/bubble/ui_bundled/gesture_iph/gesture_in_product_help_view.mm
++++ b/ios/chrome/browser/bubble/ui_bundled/gesture_iph/gesture_in_product_help_view.mm
+@@ -343,14 +343,16 @@ UIButton* CreateDismissButton(UIAction* primaryAction) {
+     self.isAccessibilityElement = YES;
+     self.accessibilityViewIsModal = YES;
+ 
+-    __weak __typeof(self) weakSelf = self;
+-    NSArray<UITrait>* traits =
+-        (@[ UITraitHorizontalSizeClass.class, UITraitVerticalSizeClass.class ]);
+-    UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
+-                                     UITraitCollection* previousCollection) {
+-      [weakSelf pauseAnimationOnTraitChange:previousCollection];
+-    };
+-    [self registerForTraitChanges:traits withHandler:handler];
++    if (@available(iOS 17, *)) {
++      __weak __typeof(self) weakSelf = self;
++      NSArray<UITrait>* traits =
++          (@[ UITraitHorizontalSizeClass.class, UITraitVerticalSizeClass.class ]);
++      UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
++                                       UITraitCollection* previousCollection) {
++        [weakSelf pauseAnimationOnTraitChange:previousCollection];
++      };
++      [self registerForTraitChanges:traits withHandler:handler];
++    }
+   }
+   return self;
+ }
+@@ -741,6 +743,17 @@ UIButton* CreateDismissButton(UIAction* primaryAction) {
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self pauseAnimationOnTraitChange:previousTraitCollection];
++}
++
+ @end
+ 
+ @implementation GestureInProductHelpView (Subclassing)
+diff --git a/ios/chrome/browser/bubble/ui_bundled/gesture_iph/toolbar_swipe_gesture_in_product_help_view.mm b/ios/chrome/browser/bubble/ui_bundled/gesture_iph/toolbar_swipe_gesture_in_product_help_view.mm
+index e25946f..f3ad2e1 100644
+--- a/ios/chrome/browser/bubble/ui_bundled/gesture_iph/toolbar_swipe_gesture_in_product_help_view.mm
++++ b/ios/chrome/browser/bubble/ui_bundled/gesture_iph/toolbar_swipe_gesture_in_product_help_view.mm
+@@ -55,10 +55,12 @@ const int kBidirectionalAnimationRepeatCount = 4;
+       _bidirectional = NO;
+       _animationRepeatCount = [super animationRepeatCount];
+     }
+-    [self registerForTraitChanges:@[
+-      UITraitVerticalSizeClass.class, UITraitHorizontalSizeClass.class
+-    ]
+-                       withAction:@selector(updateUIOnTraitChange)];
++    if (@available(iOS 17, *)) {
++      [self registerForTraitChanges:@[
++        UITraitVerticalSizeClass.class, UITraitHorizontalSizeClass.class
++      ]
++                         withAction:@selector(updateUIOnTraitChange)];
++    }
+   }
+   return self;
+ }
+@@ -161,4 +163,18 @@ const int kBidirectionalAnimationRepeatCount = 4;
+   self.topConstraintForTopEdgeSwipe.active = ![self shouldSwipeBottomEdge];
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.verticalSizeClass != self.traitCollection.verticalSizeClass ||
++      previousTraitCollection.horizontalSizeClass != self.traitCollection.horizontalSizeClass) {
++    [self updateUIOnTraitChange];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/content_suggestions/shop_card/ui/shop_card_view.mm b/ios/chrome/browser/content_suggestions/shop_card/ui/shop_card_view.mm
+index d5c14d2..8824e21 100644
+--- a/ios/chrome/browser/content_suggestions/shop_card/ui/shop_card_view.mm
++++ b/ios/chrome/browser/content_suggestions/shop_card/ui/shop_card_view.mm
+@@ -238,8 +238,10 @@ const CGFloat kGradientOverlayBottomAlpha = 0.14;
+   _priceNotificationsChip.isAccessibilityElement = YES;
+   _titleLabel.accessibilityTraits |= UIAccessibilityTraitHeader;
+   // For larger font size, hide price chip.
+-  [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
+-                     withAction:@selector(hideDomainOnTraitChange)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
++                       withAction:@selector(hideDomainOnTraitChange)];
++  }
+ }
+ 
+ - (void)hideDomainOnTraitChange {
+@@ -447,4 +449,17 @@ const CGFloat kGradientOverlayBottomAlpha = 0.14;
+   ]];
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (![previousTraitCollection.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) {
++    [self hideDomainOnTraitChange];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/content_suggestions/tab_resumption/ui/tab_resumption_view.mm b/ios/chrome/browser/content_suggestions/tab_resumption/ui/tab_resumption_view.mm
+index c612dbe..9c3acfb 100644
+--- a/ios/chrome/browser/content_suggestions/tab_resumption/ui/tab_resumption_view.mm
++++ b/ios/chrome/browser/content_suggestions/tab_resumption/ui/tab_resumption_view.mm
+@@ -195,8 +195,10 @@ bool HasPriceDropOnTab(TabResumptionConfig* config) {
+         previousPrice:_config.shopCardData.priceDrop->previous_price];
+     [_labelStackView addArrangedSubview:_priceNotificationsChip];
+     self.accessibilityLabel = _config.shopCardData.accessibilityString;
+-    [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.self ]
+-                       withAction:@selector(hidePriceDropOnTraitChange)];
++    if (@available(iOS 17, *)) {
++      [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.self ]
++                         withAction:@selector(hidePriceDropOnTraitChange)];
++    }
+ 
+   } else {
+     self.accessibilityLabel =
+@@ -536,4 +538,17 @@ bool HasPriceDropOnTab(TabResumptionConfig* config) {
+       UIContentSizeCategoryExtraLarge;
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (![previousTraitCollection.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) {
++    [self hidePriceDropOnTraitChange];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/content_suggestions/ui/cells/standalone_module_view.mm b/ios/chrome/browser/content_suggestions/ui/cells/standalone_module_view.mm
+index 9f99e9c..3cde026 100644
+--- a/ios/chrome/browser/content_suggestions/ui/cells/standalone_module_view.mm
++++ b/ios/chrome/browser/content_suggestions/ui/cells/standalone_module_view.mm
+@@ -121,10 +121,14 @@ const CGFloat kSeparatorHeight = 0.5;
+   contentStack.alignment = UIStackViewAlignmentTop;
+   [self addSubview:contentStack];
+   AddSameConstraints(contentStack, self);
+-  [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
+-                     withAction:@selector(hideDescriptionOnTraitChange)];
+-  [self registerForTraitChanges:@[ NewTabPageTrait.class ]
+-                     withAction:@selector(applyBackgroundColors)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
++                       withAction:@selector(hideDescriptionOnTraitChange)];
++  }
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ NewTabPageTrait.class ]
++                       withAction:@selector(applyBackgroundColors)];
++  }
+   [self applyBackgroundColors];
+ }
+ 
+@@ -454,4 +458,17 @@ const CGFloat kSeparatorHeight = 0.5;
+   [self addConstraintsForProductImage];
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (![previousTraitCollection.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) {
++    [self hideDescriptionOnTraitChange];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/credential_provider_promo/ui_bundled/credential_provider_promo_coordinator.mm b/ios/chrome/browser/credential_provider_promo/ui_bundled/credential_provider_promo_coordinator.mm
+index 5febf04..46aa349 100644
+--- a/ios/chrome/browser/credential_provider_promo/ui_bundled/credential_provider_promo_coordinator.mm
++++ b/ios/chrome/browser/credential_provider_promo/ui_bundled/credential_provider_promo_coordinator.mm
+@@ -144,23 +144,24 @@ using credential_provider_promo::IOSCredentialProviderPromoAction;
+ 
+ - (void)confirmationAlertPrimaryAction {
+   [self hidePromo];
+-  if (self.promoContext == CredentialProviderPromoContext::kFirstStep) {
+-    // Show the prompt to allow the app to be turned on as a credential
+-    // provider.
+-    __weak __typeof(self) weakSelf = self;
+-    [ASSettingsHelper
+-        requestToTurnOnCredentialProviderExtensionWithCompletionHandler:^(
+-            BOOL appWasEnabledForAutoFill) {
+-          [weakSelf recordTurnOnCredentialProviderExtensionPromptOutcome:
+-                        appWasEnabledForAutoFill];
+-        }];
+-    [self recordAction:IOSCredentialProviderPromoAction::kTurnOnAutofill];
+-    return;
+-  } else {
+-    [self openIOSCredentialProviderSettings];
+-    [self recordAction:IOSCredentialProviderPromoAction::kGoToSettings];
+-    [self promoWasDismissed];
++  if (@available(iOS 18, *)) {
++    if (self.promoContext == CredentialProviderPromoContext::kFirstStep) {
++      // Show the prompt to allow the app to be turned on as a credential
++      // provider.
++      __weak __typeof(self) weakSelf = self;
++      [ASSettingsHelper
++          requestToTurnOnCredentialProviderExtensionWithCompletionHandler:^(
++              BOOL appWasEnabledForAutoFill) {
++            [weakSelf recordTurnOnCredentialProviderExtensionPromptOutcome:
++                          appWasEnabledForAutoFill];
++          }];
++      [self recordAction:IOSCredentialProviderPromoAction::kTurnOnAutofill];
++      return;
++    }
+   }
++  [self openIOSCredentialProviderSettings];
++  [self recordAction:IOSCredentialProviderPromoAction::kGoToSettings];
++  [self promoWasDismissed];
+ }
+ 
+ - (void)confirmationAlertSecondaryAction {
+diff --git a/ios/chrome/browser/credential_provider_promo/ui_bundled/credential_provider_promo_view_controller.mm b/ios/chrome/browser/credential_provider_promo/ui_bundled/credential_provider_promo_view_controller.mm
+index e0569b9..c3ccbc8 100644
+--- a/ios/chrome/browser/credential_provider_promo/ui_bundled/credential_provider_promo_view_controller.mm
++++ b/ios/chrome/browser/credential_provider_promo/ui_bundled/credential_provider_promo_view_controller.mm
+@@ -63,9 +63,11 @@ NSString* const kCredentialProviderPromoAccessibilityId =
+   [self configureAlertScreen];
+   [self layoutAlertScreen];
+ 
+-  [self registerForTraitChanges:
+-            @[ UITraitVerticalSizeClass.class, UITraitUserInterfaceStyle.class ]
+-                     withAction:@selector(updateUIOnTraitChange)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:
++              @[ UITraitVerticalSizeClass.class, UITraitUserInterfaceStyle.class ]
++                       withAction:@selector(updateUIOnTraitChange)];
++  }
+ }
+ 
+ #pragma mark - CredentialProviderPromoConsumer
+@@ -268,4 +270,18 @@ NSString* const kCredentialProviderPromoAccessibilityId =
+   [self updateAlertScreenTopAnchorConstraint];
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.verticalSizeClass != self.traitCollection.verticalSizeClass ||
++      previousTraitCollection.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
++    [self updateUIOnTraitChange];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/first_run/default_browser/ui/default_browser_animated_screen_view_controller.mm b/ios/chrome/browser/first_run/default_browser/ui/default_browser_animated_screen_view_controller.mm
+index c569153..003022e 100644
+--- a/ios/chrome/browser/first_run/default_browser/ui/default_browser_animated_screen_view_controller.mm
++++ b/ios/chrome/browser/first_run/default_browser/ui/default_browser_animated_screen_view_controller.mm
+@@ -78,8 +78,10 @@ const CGFloat kTitleTopMarginWhenNoHeaderImage = 30;
+   self.subtitleBottomMargin = 0;
+   self.titleTopMarginWhenNoHeaderImage = kTitleTopMarginWhenNoHeaderImage;
+ 
+-  [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
+-                     withAction:@selector(selectAnimationForCurrentStyle)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
++                       withAction:@selector(selectAnimationForCurrentStyle)];
++  }
+ 
+   if (![self.titleText length] || ![self.subtitleText length]) {
+     // Sets default promo text if title and subtitle text are not explicitly
+@@ -293,4 +295,17 @@ const CGFloat kTitleTopMarginWhenNoHeaderImage = 30;
+               kAnimationWithInstructions);
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
++    [self selectAnimationForCurrentStyle];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/infobars/ui_bundled/banners/infobar_banner_view_controller.mm b/ios/chrome/browser/infobars/ui_bundled/banners/infobar_banner_view_controller.mm
+index c9f1f74..3418d13 100644
+--- a/ios/chrome/browser/infobars/ui_bundled/banners/infobar_banner_view_controller.mm
++++ b/ios/chrome/browser/infobars/ui_bundled/banners/infobar_banner_view_controller.mm
+@@ -187,17 +187,19 @@ const CGFloat kRevampButtonFontSize = 15.0;
+       kLongPressTimeDuration.InSecondsF();
+   [self.view addGestureRecognizer:longPressGestureRecognizer];
+ 
+-  NSArray<UITrait>* traits = @[
+-    UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
+-    UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
+-    UITraitUserInterfaceLevel.class
+-  ];
+-  __weak __typeof(self) weakSelf = self;
+-  UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
+-                                   UITraitCollection* previousCollection) {
+-    [weakSelf updateShadowColorOnTraitChange:previousCollection];
+-  };
+-  [self registerForTraitChanges:traits withHandler:handler];
++  if (@available(iOS 17, *)) {
++    NSArray<UITrait>* traits = @[
++      UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
++      UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
++      UITraitUserInterfaceLevel.class
++    ];
++    __weak __typeof(self) weakSelf = self;
++    UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
++                                     UITraitCollection* previousCollection) {
++      [weakSelf updateShadowColorOnTraitChange:previousCollection];
++    };
++    [self registerForTraitChanges:traits withHandler:handler];
++  }
+ }
+ 
+ // Configures the legacy banner view.
+@@ -1152,4 +1154,15 @@ const CGFloat kRevampButtonFontSize = 15.0;
+   return self.titleText;
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateShadowColorOnTraitChange:previousTraitCollection];
++}
++
+ @end
+diff --git a/ios/chrome/browser/intelligence/actor/ui/actor_overlay_glow_view.mm b/ios/chrome/browser/intelligence/actor/ui/actor_overlay_glow_view.mm
+index 2041d58..2e1833c 100644
+--- a/ios/chrome/browser/intelligence/actor/ui/actor_overlay_glow_view.mm
++++ b/ios/chrome/browser/intelligence/actor/ui/actor_overlay_glow_view.mm
+@@ -46,8 +46,10 @@ constexpr CGFloat kStrokePerimeterWidth = 14.0f;
+     _previousBounds = CGRectZero;
+     _needsPathUpdate = YES;
+     [self setupLayers];
+-    [self registerForTraitChanges:@[ [UITraitUserInterfaceStyle class] ]
+-                       withAction:@selector(updateGlowColors)];
++    if (@available(iOS 17, *)) {
++      [self registerForTraitChanges:@[ [UITraitUserInterfaceStyle class] ]
++                         withAction:@selector(updateGlowColors)];
++    }
+   }
+   return self;
+ }
+@@ -152,4 +154,17 @@ constexpr CGFloat kStrokePerimeterWidth = 14.0f;
+   return bezierPath;
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
++    [self updateGlowColors];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/intelligence/actor/ui/actor_overlay_view_controller.mm b/ios/chrome/browser/intelligence/actor/ui/actor_overlay_view_controller.mm
+index a0966f3..c736e9e 100644
+--- a/ios/chrome/browser/intelligence/actor/ui/actor_overlay_view_controller.mm
++++ b/ios/chrome/browser/intelligence/actor/ui/actor_overlay_view_controller.mm
+@@ -111,10 +111,12 @@
+   // Set initial constraints and corner radii based on current App Bar position.
+   [self updateGlowConstraintsAndCornerRadii];
+ 
+-  [self
+-      registerForTraitChanges:
+-          @[ UITraitHorizontalSizeClass.class, UITraitVerticalSizeClass.class ]
+-                   withAction:@selector(updateGlowConstraintsAndCornerRadii)];
++  if (@available(iOS 17, *)) {
++    [self
++        registerForTraitChanges:
++            @[ UITraitHorizontalSizeClass.class, UITraitVerticalSizeClass.class ]
++                     withAction:@selector(updateGlowConstraintsAndCornerRadii)];
++  }
+ }
+ 
+ - (void)viewIsAppearing:(BOOL)animated {
+@@ -295,4 +297,18 @@
+   [self updateGlowConstraintsAndCornerRadii];
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.horizontalSizeClass != self.traitCollection.horizontalSizeClass ||
++      previousTraitCollection.verticalSizeClass != self.traitCollection.verticalSizeClass) {
++    [self updateGlowConstraintsAndCornerRadii];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/intelligence/actor/ui/gradient_activity_indicator_view.mm b/ios/chrome/browser/intelligence/actor/ui/gradient_activity_indicator_view.mm
+index e74939f..24f27f9 100644
+--- a/ios/chrome/browser/intelligence/actor/ui/gradient_activity_indicator_view.mm
++++ b/ios/chrome/browser/intelligence/actor/ui/gradient_activity_indicator_view.mm
+@@ -59,8 +59,10 @@ NSArray<UIColor*>* DefaultGradientColors() {
+     [self setupLayers];
+     [self setupAnimations];
+ 
+-    [self registerForTraitChanges:@[ [UITraitUserInterfaceStyle class] ]
+-                       withAction:@selector(updateLayerColors)];
++    if (@available(iOS 17, *)) {
++      [self registerForTraitChanges:@[ [UITraitUserInterfaceStyle class] ]
++                         withAction:@selector(updateLayerColors)];
++    }
+ 
+     [[NSNotificationCenter defaultCenter]
+         addObserver:self
+@@ -264,4 +266,17 @@ NSArray<UIColor*>* DefaultGradientColors() {
+   [_maskLayer addAnimation:_strokeGroupAnimation forKey:kStrokeGroupKey];
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
++    [self updateLayerColors];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/level_up/ui/level_up_promo_view_controller.mm b/ios/chrome/browser/level_up/ui/level_up_promo_view_controller.mm
+index f6642e2..151c06e 100644
+--- a/ios/chrome/browser/level_up/ui/level_up_promo_view_controller.mm
++++ b/ios/chrome/browser/level_up/ui/level_up_promo_view_controller.mm
+@@ -99,8 +99,10 @@ constexpr CGFloat kChecklistHorizontalMargin = 34;
+   [self.bannerImageView addSubview:animationView];
+   AddSameConstraints(animationView, self.bannerImageView);
+ 
+-  [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
+-                     withAction:@selector(configureAnimationColors)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
++                       withAction:@selector(configureAnimationColors)];
++  }
+   [self configureAnimationColors];
+ }
+ 
+@@ -268,4 +270,17 @@ constexpr CGFloat kChecklistHorizontalMargin = 34;
+   [self.delegate didTapDismissButton];
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
++    [self configureAnimationColors];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/permissions/model/media_api_usage_java_script_feature.mm b/ios/chrome/browser/permissions/model/media_api_usage_java_script_feature.mm
+index 80a5a93..3190409 100644
+--- a/ios/chrome/browser/permissions/model/media_api_usage_java_script_feature.mm
++++ b/ios/chrome/browser/permissions/model/media_api_usage_java_script_feature.mm
+@@ -37,6 +37,21 @@ static constexpr char kMediaAPIAccessedHistogramGranted[] =
+ static constexpr char kMediaAPIAccessedHistogramUndetermined[] =
+     "IOS.JavaScript.Permissions.Media.Undetermined";
+ 
++AVAudioSessionRecordPermission GetRecordPermission() {
++  if (@available(iOS 17, *)) {
++    switch ([AVAudioApplication sharedInstance].recordPermission) {
++      case AVAudioApplicationRecordPermissionDenied:
++        return AVAudioSessionRecordPermissionDenied;
++      case AVAudioApplicationRecordPermissionGranted:
++        return AVAudioSessionRecordPermissionGranted;
++      case AVAudioApplicationRecordPermissionUndetermined:
++        return AVAudioSessionRecordPermissionUndetermined;
++    }
++    return AVAudioSessionRecordPermissionUndetermined;
++  }
++  return [AVAudioSession sharedInstance].recordPermission;
++}
++
+ }  // namespace
+ 
+ // static
+@@ -48,8 +63,7 @@ MediaAPIUsageJavaScriptFeature* MediaAPIUsageJavaScriptFeature::GetInstance() {
+ // static
+ bool MediaAPIUsageJavaScriptFeature::ShouldOverrideAPI() {
+   // Install JS overrides if access is `...Undetermined` or `...Denied`.
+-  return [AVAudioApplication sharedInstance].recordPermission !=
+-         AVAudioApplicationRecordPermissionGranted;
++  return GetRecordPermission() != AVAudioSessionRecordPermissionGranted;
+ }
+ 
+ MediaAPIUsageJavaScriptFeature::MediaAPIUsageJavaScriptFeature()
+@@ -80,14 +94,14 @@ void MediaAPIUsageJavaScriptFeature::ScriptMessageReceived(
+   }
+ 
+   std::string metric_name;
+-  switch ([AVAudioApplication sharedInstance].recordPermission) {
+-    case AVAudioApplicationRecordPermissionDenied:
++  switch (GetRecordPermission()) {
++    case AVAudioSessionRecordPermissionDenied:
+       metric_name = kMediaAPIAccessedHistogramDenied;
+       break;
+-    case AVAudioApplicationRecordPermissionGranted:
++    case AVAudioSessionRecordPermissionGranted:
+       metric_name = kMediaAPIAccessedHistogramGranted;
+       break;
+-    case AVAudioApplicationRecordPermissionUndetermined:
++    case AVAudioSessionRecordPermissionUndetermined:
+       metric_name = kMediaAPIAccessedHistogramUndetermined;
+       break;
+   }
+diff --git a/ios/chrome/browser/saved_tab_groups/ui/face_pile_view.mm b/ios/chrome/browser/saved_tab_groups/ui/face_pile_view.mm
+index 8a07c20..46e3817 100644
+--- a/ios/chrome/browser/saved_tab_groups/ui/face_pile_view.mm
++++ b/ios/chrome/browser/saved_tab_groups/ui/face_pile_view.mm
+@@ -90,8 +90,10 @@ UIBackgroundConfiguration* BackgroundConfiguration() {
+     [self addSubview:_facesStackView];
+     AddSameConstraints(self, _facesStackView);
+ 
+-    [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
+-                       withAction:@selector(updateColors)];
++    if (@available(iOS 17, *)) {
++      [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
++                         withAction:@selector(updateColors)];
++    }
+   }
+   return self;
+ }
+@@ -453,4 +455,17 @@ UIBackgroundConfiguration* BackgroundConfiguration() {
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
++    [self updateColors];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/shared/coordinator/utils/credential_provider_settings_utils.mm b/ios/chrome/browser/shared/coordinator/utils/credential_provider_settings_utils.mm
+index 0b642fd..55dd059 100644
+--- a/ios/chrome/browser/shared/coordinator/utils/credential_provider_settings_utils.mm
++++ b/ios/chrome/browser/shared/coordinator/utils/credential_provider_settings_utils.mm
+@@ -38,12 +38,16 @@ std::string TurnOnCredentialProviderExtensionPromptSourceToString(
+ void OpenIOSCredentialProviderSettings() {
+   // If available, use the API that allows to directly open the iOS credential
+   // provider settings.
+-  [ASSettingsHelper
+-      openCredentialProviderAppSettingsWithCompletionHandler:^(NSError* error) {
+-        if (error) {
+-          ios::provider::PasswordsInOtherAppsOpensSettings();
+-        }
+-      }];
++  if (@available(iOS 17, *)) {
++    [ASSettingsHelper
++        openCredentialProviderAppSettingsWithCompletionHandler:^(NSError* error) {
++          if (error) {
++            ios::provider::PasswordsInOtherAppsOpensSettings();
++          }
++        }];
++  } else {
++    ios::provider::PasswordsInOtherAppsOpensSettings();
++  }
+ }
+ 
+ void RecordTurnOnCredentialProviderExtensionPromptOutcome(
+diff --git a/ios/chrome/browser/shared/ui/animated_promo/animated_promo_view_controller.mm b/ios/chrome/browser/shared/ui/animated_promo/animated_promo_view_controller.mm
+index 4d6b257..e80822f 100644
+--- a/ios/chrome/browser/shared/ui/animated_promo/animated_promo_view_controller.mm
++++ b/ios/chrome/browser/shared/ui/animated_promo/animated_promo_view_controller.mm
+@@ -98,11 +98,15 @@ constexpr CGFloat kTabletCenterOffset = 40;
+   [self updateUIForSizeClass];
+   [self updateForDarkMode];
+ 
+-  [self registerForTraitChanges:@[ UITraitVerticalSizeClass.class ]
+-                     withAction:@selector(updateUIForSizeClass)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ UITraitVerticalSizeClass.class ]
++                       withAction:@selector(updateUIForSizeClass)];
++  }
+ 
+-  [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
+-                     withAction:@selector(updateForDarkMode)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
++                       withAction:@selector(updateForDarkMode)];
++  }
+ }
+ 
+ #pragma mark - Private
+@@ -285,4 +289,20 @@ constexpr CGFloat kTabletCenterOffset = 40;
+                                  self.darkModeColorProvider);
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.verticalSizeClass != self.traitCollection.verticalSizeClass) {
++    [self updateUIForSizeClass];
++  }
++  if (previousTraitCollection.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
++    [self updateForDarkMode];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/shared/ui/animated_promo/animated_promo_with_bricks_view_controller.mm b/ios/chrome/browser/shared/ui/animated_promo/animated_promo_with_bricks_view_controller.mm
+index d5ff553..db35e73 100644
+--- a/ios/chrome/browser/shared/ui/animated_promo/animated_promo_with_bricks_view_controller.mm
++++ b/ios/chrome/browser/shared/ui/animated_promo/animated_promo_with_bricks_view_controller.mm
+@@ -36,7 +36,7 @@ constexpr CGFloat kTabletCenterOffset = 40;
+   // change.
+   NSLayoutConstraint* _animationViewCenterYConstraint;
+   // Registration for window trait changes.
+-  id<UITraitChangeRegistration> _windowTraitChangeRegistration;
++  id _windowTraitChangeRegistration;
+   // The window on which `_windowTraitChangeRegistration` is registered.
+   __weak UIWindow* _observedWindow;
+ }
+@@ -72,36 +72,42 @@ constexpr CGFloat kTabletCenterOffset = 40;
+ 
+   _stackView = [LayoutBrick contentStackWithSubviews:stackSubviews];
+   [self configureStackView];
+-  [self
+-      registerForTraitChanges:@[ UITraitVerticalSizeClass.class ]
+-                   withAction:@selector(
+-                                  configureStackViewTopConstraintForSizeClass)];
++  if (@available(iOS 17, *)) {
++    [self
++        registerForTraitChanges:@[ UITraitVerticalSizeClass.class ]
++                     withAction:@selector(
++                                    configureStackViewTopConstraintForSizeClass)];
++  }
+ }
+ 
+ - (void)viewIsAppearing:(BOOL)animated {
+   [super viewIsAppearing:animated];
+   [self updateAnimationViewCenterYConstraint];
+-  if (self.view.window && self.view.window != _observedWindow) {
+-    [_observedWindow unregisterForTraitChanges:_windowTraitChangeRegistration];
+-    _observedWindow = self.view.window;
+-    __weak __typeof(self) weakSelf = self;
+-    _windowTraitChangeRegistration = [_observedWindow
+-        registerForTraitChanges:@[
+-          UITraitHorizontalSizeClass.class, UITraitVerticalSizeClass.class
+-        ]
+-                    withHandler:^(id<UITraitEnvironment> traitEnvironment,
+-                                  UITraitCollection* previousCollection) {
+-                      [weakSelf updateAnimationViewCenterYConstraint];
+-                    }];
++  if (@available(iOS 17, *)) {
++    if (self.view.window && self.view.window != _observedWindow) {
++      [_observedWindow unregisterForTraitChanges:_windowTraitChangeRegistration];
++      _observedWindow = self.view.window;
++      __weak __typeof(self) weakSelf = self;
++      _windowTraitChangeRegistration = [_observedWindow
++          registerForTraitChanges:@[
++            UITraitHorizontalSizeClass.class, UITraitVerticalSizeClass.class
++          ]
++                      withHandler:^(id<UITraitEnvironment> traitEnvironment,
++                                    UITraitCollection* previousCollection) {
++                        [weakSelf updateAnimationViewCenterYConstraint];
++                      }];
++    }
+   }
+ }
+ 
+ - (void)viewDidDisappear:(BOOL)animated {
+   [super viewDidDisappear:animated];
+-  if (_windowTraitChangeRegistration) {
+-    [_observedWindow unregisterForTraitChanges:_windowTraitChangeRegistration];
+-    _windowTraitChangeRegistration = nil;
+-    _observedWindow = nil;
++  if (@available(iOS 17, *)) {
++    if (_windowTraitChangeRegistration) {
++      [_observedWindow unregisterForTraitChanges:_windowTraitChangeRegistration];
++      _windowTraitChangeRegistration = nil;
++      _observedWindow = nil;
++    }
+   }
+ }
+ 
+@@ -170,4 +176,23 @@ constexpr CGFloat kTabletCenterOffset = 40;
+                                                       : 0;
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.horizontalSizeClass !=
++          self.traitCollection.horizontalSizeClass ||
++      previousTraitCollection.verticalSizeClass !=
++          self.traitCollection.verticalSizeClass) {
++    [self updateAnimationViewCenterYConstraint];
++  }
++  if (previousTraitCollection.verticalSizeClass != self.traitCollection.verticalSizeClass) {
++    [self configureStackViewTopConstraintForSizeClass];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/shared/ui/bottom_sheet/bottom_sheet_view_controller.mm b/ios/chrome/browser/shared/ui/bottom_sheet/bottom_sheet_view_controller.mm
+index b810545..cfbd453 100644
+--- a/ios/chrome/browser/shared/ui/bottom_sheet/bottom_sheet_view_controller.mm
++++ b/ios/chrome/browser/shared/ui/bottom_sheet/bottom_sheet_view_controller.mm
+@@ -27,8 +27,10 @@ NSString* const kCustomExpandedDetentIdentifier = @"customExpandedDetent";
+   [super viewDidLoad];
+   [self setUpBottomSheetPresentationController];
+   [self setUpBottomSheetDetents];
+-  [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
+-                     withAction:@selector(setCustomDetent)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
++                       withAction:@selector(setCustomDetent)];
++  }
+ }
+ 
+ - (void)expandBottomSheet {
+@@ -104,4 +106,17 @@ NSString* const kCustomExpandedDetentIdentifier = @"customExpandedDetent";
+       kCustomMinimizedDetentIdentifier;
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (![previousTraitCollection.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) {
++    [self setCustomDetent];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/shared/ui/bottom_sheet/table_view_bottom_sheet_view_controller.mm b/ios/chrome/browser/shared/ui/bottom_sheet/table_view_bottom_sheet_view_controller.mm
+index 6b0573d..deefc43 100644
+--- a/ios/chrome/browser/shared/ui/bottom_sheet/table_view_bottom_sheet_view_controller.mm
++++ b/ios/chrome/browser/shared/ui/bottom_sheet/table_view_bottom_sheet_view_controller.mm
+@@ -59,7 +59,7 @@ NSString* const kCustomDetentIdentifier = @"customDetent";
+   NSArray<NSLayoutConstraint*>* _buttonTrailingConstraints;
+ 
+   // Registration for window trait changes.
+-  id<UITraitChangeRegistration> _windowTraitChangeRegistration;
++  id _windowTraitChangeRegistration;
+ 
+   // The window on which `_windowTraitChangeRegistration` is registered.
+   __weak UIWindow* _observedWindow;
+@@ -224,36 +224,42 @@ NSString* const kCustomDetentIdentifier = @"customDetent";
+   // Set selection to the selected row.
+   [self selectCurrentRow];
+ 
+-  [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
+-                     withAction:@selector(updateHeightOnTraitChange)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
++                       withAction:@selector(updateHeightOnTraitChange)];
++  }
+ }
+ 
+ - (void)viewIsAppearing:(BOOL)animated {
+   [super viewIsAppearing:animated];
+ 
+   [self updateTransactionsButtonHorizontalConstraints];
+-  if (self.view.window && self.view.window != _observedWindow) {
+-    [_observedWindow unregisterForTraitChanges:_windowTraitChangeRegistration];
+-    _observedWindow = self.view.window;
+-    __weak __typeof(self) weakSelf = self;
+-    _windowTraitChangeRegistration = [_observedWindow
+-        registerForTraitChanges:@[
+-          UITraitHorizontalSizeClass.class, UITraitVerticalSizeClass.class
+-        ]
+-                    withHandler:^(id<UITraitEnvironment> traitEnvironment,
+-                                  UITraitCollection* previousCollection) {
+-                      [weakSelf updateTransactionsButtonHorizontalConstraints];
+-                    }];
++  if (@available(iOS 17, *)) {
++    if (self.view.window && self.view.window != _observedWindow) {
++      [_observedWindow unregisterForTraitChanges:_windowTraitChangeRegistration];
++      _observedWindow = self.view.window;
++      __weak __typeof(self) weakSelf = self;
++      _windowTraitChangeRegistration = [_observedWindow
++          registerForTraitChanges:@[
++            UITraitHorizontalSizeClass.class, UITraitVerticalSizeClass.class
++          ]
++                      withHandler:^(id<UITraitEnvironment> traitEnvironment,
++                                    UITraitCollection* previousCollection) {
++                        [weakSelf updateTransactionsButtonHorizontalConstraints];
++                      }];
++    }
+   }
+   [self updateHeight];
+ }
+ 
+ - (void)viewDidDisappear:(BOOL)animated {
+   [super viewDidDisappear:animated];
+-  if (_windowTraitChangeRegistration) {
+-    [_observedWindow unregisterForTraitChanges:_windowTraitChangeRegistration];
+-    _windowTraitChangeRegistration = nil;
+-    _observedWindow = nil;
++  if (@available(iOS 17, *)) {
++    if (_windowTraitChangeRegistration) {
++      [_observedWindow unregisterForTraitChanges:_windowTraitChangeRegistration];
++      _windowTraitChangeRegistration = nil;
++      _observedWindow = nil;
++    }
+   }
+ }
+ 
+@@ -468,4 +474,23 @@ NSString* const kCustomDetentIdentifier = @"customDetent";
+   [self updateHeight];
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.horizontalSizeClass !=
++          self.traitCollection.horizontalSizeClass ||
++      previousTraitCollection.verticalSizeClass !=
++          self.traitCollection.verticalSizeClass) {
++    [self updateTransactionsButtonHorizontalConstraints];
++  }
++  if (![previousTraitCollection.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) {
++    [self updateHeightOnTraitChange];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/shared/ui/bricks/animation_brick.mm b/ios/chrome/browser/shared/ui/bricks/animation_brick.mm
+index 975e89c..6b87598 100644
+--- a/ios/chrome/browser/shared/ui/bricks/animation_brick.mm
++++ b/ios/chrome/browser/shared/ui/bricks/animation_brick.mm
+@@ -62,11 +62,15 @@ id<LottieAnimation> CreateAnimation(NSString* animationAssetName) {
+     [self updateUIForSizeClass];
+     [self updateForDarkMode];
+ 
+-    [self registerForTraitChanges:@[ UITraitVerticalSizeClass.class ]
+-                       withAction:@selector(updateUIForSizeClass)];
++    if (@available(iOS 17, *)) {
++      [self registerForTraitChanges:@[ UITraitVerticalSizeClass.class ]
++                         withAction:@selector(updateUIForSizeClass)];
++    }
+ 
+-    [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
+-                       withAction:@selector(updateForDarkMode)];
++    if (@available(iOS 17, *)) {
++      [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
++                         withAction:@selector(updateForDarkMode)];
++    }
+   }
+   return self;
+ }
+@@ -136,4 +140,20 @@ id<LottieAnimation> CreateAnimation(NSString* animationAssetName) {
+ 
+   [wrapper play];
+ }
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.verticalSizeClass != self.traitCollection.verticalSizeClass) {
++    [self updateUIForSizeClass];
++  }
++  if (previousTraitCollection.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
++    [self updateForDarkMode];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/shared/ui/elements/gradient/gradient_view.mm b/ios/chrome/browser/shared/ui/elements/gradient/gradient_view.mm
+index 5e01a59..0fe685b 100644
+--- a/ios/chrome/browser/shared/ui/elements/gradient/gradient_view.mm
++++ b/ios/chrome/browser/shared/ui/elements/gradient/gradient_view.mm
+@@ -35,17 +35,19 @@
+     self.userInteractionEnabled = NO;
+     [self updateColors];
+ 
+-    NSArray<UITrait>* traits = @[
+-      UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
+-      UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
+-      UITraitUserInterfaceLevel.class
+-    ];
+-    __weak __typeof(self) weakSelf = self;
+-    UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
+-                                     UITraitCollection* previousCollection) {
+-      [weakSelf updateColorsOnTraitChange:previousCollection];
+-    };
+-    [self registerForTraitChanges:traits withHandler:handler];
++    if (@available(iOS 17, *)) {
++      NSArray<UITrait>* traits = @[
++        UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
++        UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
++        UITraitUserInterfaceLevel.class
++      ];
++      __weak __typeof(self) weakSelf = self;
++      UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
++                                       UITraitCollection* previousCollection) {
++        [weakSelf updateColorsOnTraitChange:previousCollection];
++      };
++      [self registerForTraitChanges:traits withHandler:handler];
++    }
+   }
+   return self;
+ }
+@@ -91,4 +93,15 @@
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateColorsOnTraitChange:previousTraitCollection];
++}
++
+ @end
+diff --git a/ios/chrome/browser/shared/ui/elements/gradient/multi_color_gradient_view.mm b/ios/chrome/browser/shared/ui/elements/gradient/multi_color_gradient_view.mm
+index 90d5778..4f1c72c 100644
+--- a/ios/chrome/browser/shared/ui/elements/gradient/multi_color_gradient_view.mm
++++ b/ios/chrome/browser/shared/ui/elements/gradient/multi_color_gradient_view.mm
+@@ -29,17 +29,19 @@
+ 
+     self.userInteractionEnabled = NO;
+ 
+-    NSArray<UITrait>* traits = @[
+-      UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
+-      UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
+-      UITraitUserInterfaceLevel.class
+-    ];
+-    __weak __typeof(self) weakSelf = self;
+-    UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
+-                                     UITraitCollection* previousCollection) {
+-      [weakSelf updateColorsOnTraitChange:previousCollection];
+-    };
+-    [self registerForTraitChanges:traits withHandler:handler];
++    if (@available(iOS 17, *)) {
++      NSArray<UITrait>* traits = @[
++        UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
++        UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
++        UITraitUserInterfaceLevel.class
++      ];
++      __weak __typeof(self) weakSelf = self;
++      UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
++                                       UITraitCollection* previousCollection) {
++        [weakSelf updateColorsOnTraitChange:previousCollection];
++      };
++      [self registerForTraitChanges:traits withHandler:handler];
++    }
+   }
+   return self;
+ }
+@@ -91,4 +93,15 @@
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateColorsOnTraitChange:previousTraitCollection];
++}
++
+ @end
+diff --git a/ios/chrome/browser/shared/ui/table_view/cells/table_view_disclosure_header_footer_item.mm b/ios/chrome/browser/shared/ui/table_view/cells/table_view_disclosure_header_footer_item.mm
+index 0e4bc42..38fd1f3 100644
+--- a/ios/chrome/browser/shared/ui/table_view/cells/table_view_disclosure_header_footer_item.mm
++++ b/ios/chrome/browser/shared/ui/table_view/cells/table_view_disclosure_header_footer_item.mm
+@@ -129,8 +129,10 @@ constexpr float kRotationNinetyCW = (90 / 180.0) * M_PI;
+                          constant:-ChromeTableViewHorizontalPadding()]
+     ]];
+ 
+-    [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
+-                       withAction:@selector(updateFontOnTraitChange)];
++    if (@available(iOS 17, *)) {
++      [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
++                         withAction:@selector(updateFontOnTraitChange)];
++    }
+   }
+   return self;
+ }
+@@ -245,4 +247,17 @@ constexpr float kRotationNinetyCW = (90 / 180.0) * M_PI;
+                                     self.subtitleLabel.text];
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (![previousTraitCollection.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) {
++    [self updateFontOnTraitChange];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/shared/ui/table_view/cells/table_view_link_header_footer_item.mm b/ios/chrome/browser/shared/ui/table_view/cells/table_view_link_header_footer_item.mm
+index 4cfa630..0809768 100644
+--- a/ios/chrome/browser/shared/ui/table_view/cells/table_view_link_header_footer_item.mm
++++ b/ios/chrome/browser/shared/ui/table_view/cells/table_view_link_header_footer_item.mm
+@@ -212,9 +212,22 @@ const CGFloat kHorizontalSpacingToAlignWithItems = 16.0;
+   };
+ }
+ 
++- (BOOL)textView:(UITextView*)textView
++    shouldInteractWithURL:(NSURL*)URL
++                  inRange:(NSRange)characterRange
++              interaction:(UITextItemInteraction)interaction {
++  if (interaction == UITextItemInteractionInvokeDefaultAction) {
++    CrURL* crurl = [[CrURL alloc] initWithNSURL:URL];
++    if (crurl.gurl.is_valid()) {
++      [self.delegate view:self didTapLinkURL:crurl];
++    }
++  }
++  return NO;
++}
++
+ - (UIAction*)textView:(UITextView*)textView
+     primaryActionForTextItem:(UITextItem*)textItem
+-               defaultAction:(UIAction*)defaultAction {
++               defaultAction:(UIAction*)defaultAction API_AVAILABLE(ios(17.0)) {
+   DCHECK(self.textView == textView);
+   CrURL* crurl = [[CrURL alloc] initWithNSURL:textItem.link];
+   DCHECK(crurl.gurl.is_valid());
+diff --git a/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_edit_item.mm b/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_edit_item.mm
+index 3d9981b..d942a2f 100644
+--- a/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_edit_item.mm
++++ b/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_edit_item.mm
+@@ -325,13 +325,15 @@ const CGFloat kSymbolSize = 15;
+               UIContentSizeCategoryIsAccessibilityCategory(
+                   self.traitCollection.preferredContentSizeCategory)];
+ 
+-    __weak __typeof(self) weakSelf = self;
+-    UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
+-                                     UITraitCollection* previousCollection) {
+-      [weakSelf updateUIOnTraitChange:previousCollection];
+-    };
+-    [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
+-                      withHandler:handler];
++    if (@available(iOS 17, *)) {
++      __weak __typeof(self) weakSelf = self;
++      UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
++                                       UITraitCollection* previousCollection) {
++        [weakSelf updateUIOnTraitChange:previousCollection];
++      };
++      [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
++                        withHandler:handler];
++    }
+   }
+   return self;
+ }
+@@ -480,4 +482,15 @@ const CGFloat kSymbolSize = 15;
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateUIOnTraitChange:previousTraitCollection];
++}
++
+ @end
+diff --git a/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_header_footer_item.mm b/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_header_footer_item.mm
+index a817bf1..780104c 100644
+--- a/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_header_footer_item.mm
++++ b/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_header_footer_item.mm
+@@ -243,9 +243,22 @@ const CGFloat kHorizontalSpacingToAlignWithItems = 16.0;
+ 
+ #pragma mark - UITextViewDelegate
+ 
++- (BOOL)textView:(UITextView*)textView
++    shouldInteractWithURL:(NSURL*)URL
++                  inRange:(NSRange)characterRange
++              interaction:(UITextItemInteraction)interaction {
++  if (interaction == UITextItemInteractionInvokeDefaultAction) {
++    CrURL* crurl = [[CrURL alloc] initWithNSURL:URL];
++    if (crurl.gurl.is_valid()) {
++      [self.delegate view:self didTapLinkURL:crurl];
++    }
++  }
++  return NO;
++}
++
+ - (UIAction*)textView:(UITextView*)textView
+     primaryActionForTextItem:(UITextItem*)textItem
+-               defaultAction:(UIAction*)defaultAction {
++               defaultAction:(UIAction*)defaultAction API_AVAILABLE(ios(17.0)) {
+   CHECK(self.subtitleView == textView);
+   NSURL* URL = textItem.link;
+   CrURL* crurl = [[CrURL alloc] initWithNSURL:URL];
+diff --git a/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_link_item.mm b/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_link_item.mm
+index ff89ae4..1b49611 100644
+--- a/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_link_item.mm
++++ b/ios/chrome/browser/shared/ui/table_view/cells/table_view_text_link_item.mm
+@@ -127,9 +127,22 @@
+   self.delegate = nil;
+ }
+ 
++- (BOOL)textView:(UITextView*)textView
++    shouldInteractWithURL:(NSURL*)URL
++                  inRange:(NSRange)characterRange
++              interaction:(UITextItemInteraction)interaction {
++  if (interaction == UITextItemInteractionInvokeDefaultAction) {
++    CrURL* crurl = [[CrURL alloc] initWithNSURL:URL];
++    if (crurl.gurl.is_valid()) {
++      [self.delegate tableViewTextLinkCell:self didRequestOpenURL:crurl];
++    }
++  }
++  return NO;
++}
++
+ - (UIAction*)textView:(UITextView*)textView
+     primaryActionForTextItem:(UITextItem*)textItem
+-               defaultAction:(UIAction*)defaultAction {
++               defaultAction:(UIAction*)defaultAction API_AVAILABLE(ios(17.0)) {
+   DCHECK(self.textView == textView);
+   NSURL* URL = textItem.link;
+   DCHECK(URL);
+diff --git a/ios/chrome/browser/shared/ui/table_view/content_configuration/table_view_cell_content_view.mm b/ios/chrome/browser/shared/ui/table_view/content_configuration/table_view_cell_content_view.mm
+index 8af871b..8e57e0c 100644
+--- a/ios/chrome/browser/shared/ui/table_view/content_configuration/table_view_cell_content_view.mm
++++ b/ios/chrome/browser/shared/ui/table_view/content_configuration/table_view_cell_content_view.mm
+@@ -149,8 +149,10 @@ void SetViewHiddenIfNecessary(UIView* view, BOOL hidden) {
+     [self setupViews];
+     [self applyConfiguration];
+ 
+-    [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
+-                       withAction:@selector(updateForContentSizeChange)];
++    if (@available(iOS 17, *)) {
++      [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
++                         withAction:@selector(updateForContentSizeChange)];
++    }
+   }
+   return self;
+ }
+@@ -513,4 +515,17 @@ void SetViewHiddenIfNecessary(UIView* view, BOOL hidden) {
+   return actions;
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (![previousTraitCollection.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) {
++    [self updateForContentSizeChange];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/browser/shared/ui/table_view/table_view_illustrated_empty_view.mm b/ios/chrome/browser/shared/ui/table_view/table_view_illustrated_empty_view.mm
+index 41ac19b..3f41ff6 100644
+--- a/ios/chrome/browser/shared/ui/table_view/table_view_illustrated_empty_view.mm
++++ b/ios/chrome/browser/shared/ui/table_view/table_view_illustrated_empty_view.mm
+@@ -117,9 +117,19 @@ NSAttributedString* GetAttributedMessage(NSString* message) {
+ 
+ #pragma mark - UITextViewDelegate
+ 
++- (BOOL)textView:(UITextView*)textView
++    shouldInteractWithURL:(NSURL*)URL
++                  inRange:(NSRange)characterRange
++              interaction:(UITextItemInteraction)interaction {
++  if (interaction == UITextItemInteractionInvokeDefaultAction) {
++    [self.delegate tableViewIllustratedEmptyView:self didTapSubtitleLink:URL];
++  }
++  return NO;
++}
++
+ - (UIAction*)textView:(UITextView*)textView
+     primaryActionForTextItem:(UITextItem*)textItem
+-               defaultAction:(UIAction*)defaultAction {
++               defaultAction:(UIAction*)defaultAction API_AVAILABLE(ios(17.0)) {
+   __weak __typeof(self) weakSelf = self;
+   NSURL* URL = textItem.link;
+   return [UIAction actionWithHandler:^(UIAction* action) {
+diff --git a/ios/chrome/browser/shared/ui/util/custom_ui_trait_accessor.h b/ios/chrome/browser/shared/ui/util/custom_ui_trait_accessor.h
+index bed2053..6657bc0 100644
+--- a/ios/chrome/browser/shared/ui/util/custom_ui_trait_accessor.h
++++ b/ios/chrome/browser/shared/ui/util/custom_ui_trait_accessor.h
+@@ -9,6 +9,7 @@
+ 
+ // Wrapper class to allow extension of the `UIMutableTraits` protocol for type
+ // safety.
++API_AVAILABLE(ios(17.0))
+ @interface CustomUITraitAccessor : NSObject
+ 
+ - (instancetype)initWithMutableTraits:(id<UIMutableTraits>)mutableTraits
+diff --git a/ios/chrome/browser/shared/ui/util/ui_view_controller_with_display_tracing.mm b/ios/chrome/browser/shared/ui/util/ui_view_controller_with_display_tracing.mm
+index e49df28..7f57782 100644
+--- a/ios/chrome/browser/shared/ui/util/ui_view_controller_with_display_tracing.mm
++++ b/ios/chrome/browser/shared/ui/util/ui_view_controller_with_display_tracing.mm
+@@ -68,7 +68,7 @@ base::TimeTicks g_possibleGestureTimestamp;
+   const char* _currentGesture;
+   DisplayTracingGestureDelegate* _gestureDelegate;
+ #if !BUILDFLAG(IS_IOS_MACCATALYST)
+-  UIUpdateLink* _updateLink;
++  id _updateLink;
+ #endif  // !BUILDFLAG(IS_IOS_MACCATALYST)
+ }
+ 
+@@ -201,106 +201,108 @@ base::TimeTicks g_possibleGestureTimestamp;
+ - (void)viewIsAppearing:(BOOL)animated {
+   [super viewIsAppearing:animated];
+ #if !BUILDFLAG(IS_IOS_MACCATALYST)
+-  if (!_updateLink) {
+-    _updateLink = [UIUpdateLink updateLinkForView:self.view];
++  if (@available(iOS 18, *)) {
+     if (!_updateLink) {
+-      return;
+-    }
++      _updateLink = [UIUpdateLink updateLinkForView:self.view];
++      if (!_updateLink) {
++        return;
++      }
+ 
+-    UIUpdateLink* localUpdateLink = _updateLink;
+-    __weak __typeof(self) weakSelf = self;
+-    auto registerPhase = ^(UIUpdateActionPhase* phase, UIUpdatePhase phaseId) {
+-      [localUpdateLink
+-          addActionToPhase:phase
+-                   handler:^(UIUpdateLink* link, UIUpdateInfo* info) {
+-                     [weakSelf handleUpdatePhase:phaseId];
+-                   }];
+-    };
+-
+-    // Detect whether this view controller is top-level in the display tracing
+-    // hierarchy.
+-    BOOL isTopLevel = YES;
+-    UIViewController* parent = self.parentViewController;
+-    while (parent) {
+-      if ([parent isKindOfClass:[UIViewControllerWithDisplayTracing class]]) {
+-        isTopLevel = NO;
+-        break;
++      UIUpdateLink* localUpdateLink = _updateLink;
++      __weak __typeof(self) weakSelf = self;
++      auto registerPhase = ^(UIUpdateActionPhase* phase, UIUpdatePhase phaseId) {
++        [localUpdateLink
++            addActionToPhase:phase
++                     handler:^(UIUpdateLink* link, UIUpdateInfo* info) {
++                       [weakSelf handleUpdatePhase:phaseId];
++                     }];
++      };
++
++      // Detect whether this view controller is top-level in the display tracing
++      // hierarchy.
++      BOOL isTopLevel = YES;
++      UIViewController* parent = self.parentViewController;
++      while (parent) {
++        if ([parent isKindOfClass:[UIViewControllerWithDisplayTracing class]]) {
++          isTopLevel = NO;
++          break;
++        }
++        parent = parent.parentViewController;
+       }
+-      parent = parent.parentViewController;
+-    }
+ 
+-    if (_displayTracingOptions & UIViewControllerDisplayTracingOptionDisplay) {
+-      // Determine the target frame interval based on the display's maximum
+-      // frame rate. We use 60fps as a baseline. If the display supports a
+-      // higher refresh rate (e.g. ProMotion), we adjust accordingly. If the
+-      // actual refresh rate is lower (e.g. due to power saving), that will be
+-      // detected empirically
+-      double maxFramesPerSecond = 60.0;
+-      UIScreen* screen = self.view.window.screen;
+-      if (screen && screen.maximumFramesPerSecond > 0) {
+-        maxFramesPerSecond = screen.maximumFramesPerSecond;
+-        // Determine if we're on a ProMotion (variable refresh rate) display.
+-        // This is important for the accuracy of our frame drop calculations.
+-        // This logic assumes that any iOS device with a max frame rate >60fps
+-        // is a ProMotion device.
+-        _isVariableRefreshRate = (maxFramesPerSecond > 60.0);
+-        _minSupportedFramePeriod = 1.0 / maxFramesPerSecond;
++      if (_displayTracingOptions & UIViewControllerDisplayTracingOptionDisplay) {
++        // Determine the target frame interval based on the display's maximum
++        // frame rate. We use 60fps as a baseline. If the display supports a
++        // higher refresh rate (e.g. ProMotion), we adjust accordingly. If the
++        // actual refresh rate is lower (e.g. due to power saving), that will be
++        // detected empirically
++        double maxFramesPerSecond = 60.0;
++        UIScreen* screen = self.view.window.screen;
++        if (screen && screen.maximumFramesPerSecond > 0) {
++          maxFramesPerSecond = screen.maximumFramesPerSecond;
++          // Determine if we're on a ProMotion (variable refresh rate) display.
++          // This is important for the accuracy of our frame drop calculations.
++          // This logic assumes that any iOS device with a max frame rate >60fps
++          // is a ProMotion device.
++          _isVariableRefreshRate = (maxFramesPerSecond > 60.0);
++          _minSupportedFramePeriod = 1.0 / maxFramesPerSecond;
++        }
++        _currentFramePeriodEstimate = 1.0 / maxFramesPerSecond;
+       }
+-      _currentFramePeriodEstimate = 1.0 / maxFramesPerSecond;
+-    }
+ 
+-    if (isTopLevel && (_displayTracingOptions &
+-                       UIViewControllerDisplayTracingOptionGesture)) {
+-      registerPhase(UIUpdateActionPhase.beforeEventDispatch,
+-                    UIUpdatePhase::kMaybeGesture);
+-      registerPhase(UIUpdateActionPhase.beforeLowLatencyEventDispatch,
+-                    UIUpdatePhase::kMaybeGesture);
+-    }
++      if (isTopLevel && (_displayTracingOptions &
++                         UIViewControllerDisplayTracingOptionGesture)) {
++        registerPhase(UIUpdateActionPhase.beforeEventDispatch,
++                      UIUpdatePhase::kMaybeGesture);
++        registerPhase(UIUpdateActionPhase.beforeLowLatencyEventDispatch,
++                      UIUpdatePhase::kMaybeGesture);
++      }
+ 
+-    if (isTopLevel && (_displayTracingOptions &
+-                       UIViewControllerDisplayTracingOptionEventDispatch)) {
+-      registerPhase(UIUpdateActionPhase.beforeEventDispatch,
+-                    UIUpdatePhase::kBeforeEventDispatch);
+-      registerPhase(UIUpdateActionPhase.afterEventDispatch,
+-                    UIUpdatePhase::kAfterEventDispatch);
+-      registerPhase(UIUpdateActionPhase.beforeLowLatencyEventDispatch,
+-                    UIUpdatePhase::kBeforeLowLatencyEventDispatch);
+-      registerPhase(UIUpdateActionPhase.afterLowLatencyEventDispatch,
+-                    UIUpdatePhase::kAfterLowLatencyEventDispatch);
+-    }
+-    if (_displayTracingOptions &
+-        UIViewControllerDisplayTracingOptionCADisplayLinkDispatch) {
+-      registerPhase(UIUpdateActionPhase.beforeCADisplayLinkDispatch,
+-                    UIUpdatePhase::kBeforeCADisplayLinkDispatch);
+-      registerPhase(UIUpdateActionPhase.afterCADisplayLinkDispatch,
+-                    UIUpdatePhase::kAfterCADisplayLinkDispatch);
+-    }
+-    if (_displayTracingOptions &
+-        UIViewControllerDisplayTracingOptionCATransactionCommit) {
+-      registerPhase(UIUpdateActionPhase.beforeCATransactionCommit,
+-                    UIUpdatePhase::kBeforeCATransactionCommit);
+-      registerPhase(UIUpdateActionPhase.beforeLowLatencyCATransactionCommit,
+-                    UIUpdatePhase::kBeforeLowLatencyCATransactionCommit);
+-    }
++      if (isTopLevel && (_displayTracingOptions &
++                         UIViewControllerDisplayTracingOptionEventDispatch)) {
++        registerPhase(UIUpdateActionPhase.beforeEventDispatch,
++                      UIUpdatePhase::kBeforeEventDispatch);
++        registerPhase(UIUpdateActionPhase.afterEventDispatch,
++                      UIUpdatePhase::kAfterEventDispatch);
++        registerPhase(UIUpdateActionPhase.beforeLowLatencyEventDispatch,
++                      UIUpdatePhase::kBeforeLowLatencyEventDispatch);
++        registerPhase(UIUpdateActionPhase.afterLowLatencyEventDispatch,
++                      UIUpdatePhase::kAfterLowLatencyEventDispatch);
++      }
++      if (_displayTracingOptions &
++          UIViewControllerDisplayTracingOptionCADisplayLinkDispatch) {
++        registerPhase(UIUpdateActionPhase.beforeCADisplayLinkDispatch,
++                      UIUpdatePhase::kBeforeCADisplayLinkDispatch);
++        registerPhase(UIUpdateActionPhase.afterCADisplayLinkDispatch,
++                      UIUpdatePhase::kAfterCADisplayLinkDispatch);
++      }
++      if (_displayTracingOptions &
++          UIViewControllerDisplayTracingOptionCATransactionCommit) {
++        registerPhase(UIUpdateActionPhase.beforeCATransactionCommit,
++                      UIUpdatePhase::kBeforeCATransactionCommit);
++        registerPhase(UIUpdateActionPhase.beforeLowLatencyCATransactionCommit,
++                      UIUpdatePhase::kBeforeLowLatencyCATransactionCommit);
++      }
++
++      // Always handle the after phases of transaction commit to reset the flow
++      // id.
++      [localUpdateLink
++          addActionToPhase:UIUpdateActionPhase.afterCATransactionCommit
++                   handler:^(UIUpdateLink* link, UIUpdateInfo* info) {
++                     [weakSelf handleCATransactionCommitEndWithLink:link
++                                                               info:info
++                                                       isLowLatency:NO];
++                   }];
++      [localUpdateLink
++          addActionToPhase:UIUpdateActionPhase.afterLowLatencyCATransactionCommit
++                   handler:^(UIUpdateLink* link, UIUpdateInfo* info) {
++                     [weakSelf handleCATransactionCommitEndWithLink:link
++                                                               info:info
++                                                       isLowLatency:YES];
++                   }];
+ 
+-    // Always handle the after phases of transaction commit to reset the flow
+-    // id.
+-    [localUpdateLink
+-        addActionToPhase:UIUpdateActionPhase.afterCATransactionCommit
+-                 handler:^(UIUpdateLink* link, UIUpdateInfo* info) {
+-                   [weakSelf handleCATransactionCommitEndWithLink:link
+-                                                             info:info
+-                                                     isLowLatency:NO];
+-                 }];
+-    [localUpdateLink
+-        addActionToPhase:UIUpdateActionPhase.afterLowLatencyCATransactionCommit
+-                 handler:^(UIUpdateLink* link, UIUpdateInfo* info) {
+-                   [weakSelf handleCATransactionCommitEndWithLink:link
+-                                                             info:info
+-                                                     isLowLatency:YES];
+-                 }];
+-
+-    _updateLink.enabled = YES;
++      localUpdateLink.enabled = YES;
++    }
+   }
+ #endif  // !BUILDFLAG(IS_IOS_MACCATALYST)
+ }
+@@ -314,10 +316,13 @@ base::TimeTicks g_possibleGestureTimestamp;
+   }
+ 
+ #if !BUILDFLAG(IS_IOS_MACCATALYST)
+-  if (_updateLink) {
+-    [self endCurrentPhaseIfNeeded];
+-    _updateLink.enabled = NO;
+-    _updateLink = nil;
++  if (@available(iOS 18, *)) {
++    if (_updateLink) {
++      [self endCurrentPhaseIfNeeded];
++      UIUpdateLink* localUpdateLink = _updateLink;
++      localUpdateLink.enabled = NO;
++      _updateLink = nil;
++    }
+   }
+ #endif  // !BUILDFLAG(IS_IOS_MACCATALYST)
+ }
+@@ -440,7 +445,7 @@ base::TimeTicks g_possibleGestureTimestamp;
+ #if !BUILDFLAG(IS_IOS_MACCATALYST)
+ - (void)handleCATransactionCommitEndWithLink:(UIUpdateLink*)link
+                                         info:(UIUpdateInfo*)info
+-                                isLowLatency:(BOOL)isLowLatency {
++                                isLowLatency:(BOOL)isLowLatency API_AVAILABLE(ios(18.0)) {
+   [self endCurrentPhaseIfNeeded];
+   bool shouldRecordGestureLatency =
+       _currentGesture && !g_possibleGestureTimestamp.is_null();
+diff --git a/ios/chrome/browser/shared/ui/util/uikit_ui_util.mm b/ios/chrome/browser/shared/ui/util/uikit_ui_util.mm
+index 0759fd9..c139279 100644
+--- a/ios/chrome/browser/shared/ui/util/uikit_ui_util.mm
++++ b/ios/chrome/browser/shared/ui/util/uikit_ui_util.mm
+@@ -525,29 +525,36 @@ NSArray<UITrait>* TraitCollectionSetForTraits(NSArray<UITrait>* traits) {
+     return traits;
+   }
+ 
+-  static dispatch_once_t once;
+-  static NSArray<UITrait>* everyUIMutableTrait = nil;
+-  dispatch_once(&once, ^{
+-    // This is a list of all the UITraits provided by iOS. This was generated
+-    // from Apple's documentation on UIMutableTraits and is subject to change
+-    // with subsequent releases of iOS. See
+-    // https://developer.apple.com/documentation/uikit/uimutabletraits?language=objc
+-    NSMutableArray<UITrait>* mutableTraits = [@[
+-      UITraitAccessibilityContrast.class, UITraitActiveAppearance.class,
+-      UITraitDisplayGamut.class, UITraitDisplayScale.class,
+-      UITraitForceTouchCapability.class, UITraitHorizontalSizeClass.class,
+-      UITraitImageDynamicRange.class, UITraitLayoutDirection.class,
+-      UITraitLegibilityWeight.class, UITraitPreferredContentSizeCategory.class,
+-      UITraitSceneCaptureState.class, UITraitToolbarItemPresentationSize.class,
+-      UITraitTypesettingLanguage.class, UITraitUserInterfaceIdiom.class,
+-      UITraitUserInterfaceLevel.class, UITraitUserInterfaceStyle.class,
+-      UITraitVerticalSizeClass.class, UITraitListEnvironment.class
+-    ] mutableCopy];
+-
+-    everyUIMutableTrait = [NSArray arrayWithArray:mutableTraits];
+-  });
+-
+-  return everyUIMutableTrait;
++  if (@available(iOS 17, *)) {
++    static dispatch_once_t once;
++    static NSArray<UITrait>* everyUIMutableTrait = nil;
++    dispatch_once(&once, ^{
++      // This is a list of all the UITraits provided by iOS. This was generated
++      // from Apple's documentation on UIMutableTraits and is subject to change
++      // with subsequent releases of iOS. See
++      // https://developer.apple.com/documentation/uikit/uimutabletraits?language=objc
++      NSMutableArray<UITrait>* mutableTraits = [@[
++        UITraitAccessibilityContrast.class, UITraitActiveAppearance.class,
++        UITraitDisplayGamut.class, UITraitDisplayScale.class,
++        UITraitForceTouchCapability.class, UITraitHorizontalSizeClass.class,
++        UITraitImageDynamicRange.class, UITraitLayoutDirection.class,
++        UITraitLegibilityWeight.class, UITraitPreferredContentSizeCategory.class,
++        UITraitSceneCaptureState.class, UITraitToolbarItemPresentationSize.class,
++        UITraitTypesettingLanguage.class, UITraitUserInterfaceIdiom.class,
++        UITraitUserInterfaceLevel.class, UITraitUserInterfaceStyle.class,
++        UITraitVerticalSizeClass.class
++      ] mutableCopy];
++
++      if (@available(iOS 18, *)) {
++        [mutableTraits addObject:UITraitListEnvironment.class];
++      }
++
++      everyUIMutableTrait = [NSArray arrayWithArray:mutableTraits];
++    });
++
++    return everyUIMutableTrait;
++  }
++  return @[];
+ }
+ 
+ size_t MemoryFootprintForImage(UIImage* image) {
+diff --git a/ios/chrome/browser/snackbar/ui_bundled/ui/snackbar_view.mm b/ios/chrome/browser/snackbar/ui_bundled/ui/snackbar_view.mm
+index 6849cca..7c5b84a 100644
+--- a/ios/chrome/browser/snackbar/ui_bundled/ui/snackbar_view.mm
++++ b/ios/chrome/browser/snackbar/ui_bundled/ui/snackbar_view.mm
+@@ -467,15 +467,17 @@ const CGFloat kTextSpacing = 2.0;
+ 
+ // Registers observers for trait changes.
+ - (void)registerForTraitChanges {
+-  __weak __typeof(self) weakSelf = self;
+-  [self registerForTraitChanges:@[
+-    [UITraitUserInterfaceStyle class], [UITraitHorizontalSizeClass class]
+-  ]
+-                    withHandler:^(id<UITraitEnvironment> traitEnvironment,
+-                                  UITraitCollection* previousTraitCollection) {
+-                      [weakSelf updateUserInterfaceStyle];
+-                      [weakSelf updateConstraintsForSizeClass];
+-                    }];
++  if (@available(iOS 17, *)) {
++    __weak __typeof(self) weakSelf = self;
++    [self registerForTraitChanges:@[
++      [UITraitUserInterfaceStyle class], [UITraitHorizontalSizeClass class]
++    ]
++                      withHandler:^(id<UITraitEnvironment> traitEnvironment,
++                                    UITraitCollection* previousTraitCollection) {
++                        [weakSelf updateUserInterfaceStyle];
++                        [weakSelf updateConstraintsForSizeClass];
++                      }];
++  }
+ }
+ 
+ // Sets up the tap gesture recognizer.
+@@ -558,14 +560,19 @@ const CGFloat kTextSpacing = 2.0;
+   }
+   // Use high priority to prevent the announcement from being interrupted by
+   // subsequent UI transitions or focus changes.
+-  NSAttributedString* queuedAnnouncement = [[NSAttributedString alloc]
+-      initWithString:announcement
+-          attributes:@{
+-            UIAccessibilitySpeechAttributeAnnouncementPriority :
+-                UIAccessibilityPriorityHigh
+-          }];
+-  UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
+-                                  queuedAnnouncement);
++  if (@available(iOS 17, *)) {
++    NSAttributedString* queuedAnnouncement = [[NSAttributedString alloc]
++        initWithString:announcement
++            attributes:@{
++              UIAccessibilitySpeechAttributeAnnouncementPriority :
++                  UIAccessibilityPriorityHigh
++            }];
++    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
++                                    queuedAnnouncement);
++  } else {
++    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
++                                    announcement);
++  }
+ }
+ 
+ // Schedules the automatic dismissal of the snackbar.
+@@ -583,4 +590,16 @@ const CGFloat kTextSpacing = 2.0;
+                  });
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateUserInterfaceStyle];
++  [self updateConstraintsForSizeClass];
++}
++
+ @end
+diff --git a/ios/chrome/browser/tips_notifications/ui/tips_promo_view_controller.mm b/ios/chrome/browser/tips_notifications/ui/tips_promo_view_controller.mm
+index 204cd20..663bd6c 100644
+--- a/ios/chrome/browser/tips_notifications/ui/tips_promo_view_controller.mm
++++ b/ios/chrome/browser/tips_notifications/ui/tips_promo_view_controller.mm
+@@ -43,8 +43,10 @@ const CGFloat kAnimationHeightPercent = 0.5;
+   ]];
+   AddSameConstraints(contentStack, self.contentView);
+ 
+-  [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
+-                     withAction:@selector(updateAnimation)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
++                       withAction:@selector(updateAnimation)];
++  }
+ }
+ 
+ #pragma mark - Private
+@@ -150,4 +152,17 @@ const CGFloat kAnimationHeightPercent = 0.5;
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
++    [self updateAnimation];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/common/ui/confirmation_alert/confirmation_alert_view_controller.mm b/ios/chrome/common/ui/confirmation_alert/confirmation_alert_view_controller.mm
+index ddc3b98..489f773 100644
+--- a/ios/chrome/common/ui/confirmation_alert/confirmation_alert_view_controller.mm
++++ b/ios/chrome/common/ui/confirmation_alert/confirmation_alert_view_controller.mm
+@@ -180,16 +180,18 @@ const CGFloat kFaviconBadgeSideLength = 24;
+     self.imageViewAspectRatioConstraint.active = YES;
+   }
+ 
+-  NSArray<UITrait>* traits = @[
+-    UITraitPreferredContentSizeCategory.class, UITraitHorizontalSizeClass.class,
+-    UITraitVerticalSizeClass.class
+-  ];
+-  auto* __weak weakSelf = self;
+-  id handler = ^(id<UITraitEnvironment> traitEnvironment,
+-                 UITraitCollection* previousCollection) {
+-    [weakSelf updateRegisteredTraits:previousCollection];
+-  };
+-  [self.view registerForTraitChanges:traits withHandler:handler];
++  if (@available(iOS 17, *)) {
++    NSArray<UITrait>* traits = @[
++      UITraitPreferredContentSizeCategory.class, UITraitHorizontalSizeClass.class,
++      UITraitVerticalSizeClass.class
++    ];
++    auto* __weak weakSelf = self;
++    id handler = ^(id<UITraitEnvironment> traitEnvironment,
++                   UITraitCollection* previousCollection) {
++      [weakSelf updateRegisteredTraits:previousCollection];
++    };
++    [self.view registerForTraitChanges:traits withHandler:handler];
++  }
+ }
+ 
+ - (void)viewSafeAreaInsetsDidChange {
+@@ -461,4 +463,15 @@ const CGFloat kFaviconBadgeSideLength = 24;
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateRegisteredTraits:previousTraitCollection];
++}
++
+ @end
+diff --git a/ios/chrome/common/ui/favicon/favicon_container_view.mm b/ios/chrome/common/ui/favicon/favicon_container_view.mm
+index c6537e9..87c574a 100644
+--- a/ios/chrome/common/ui/favicon/favicon_container_view.mm
++++ b/ios/chrome/common/ui/favicon/favicon_container_view.mm
+@@ -55,18 +55,20 @@ const CGFloat kFaviconContainerWidth = 30;
+       [self.widthAnchor constraintEqualToAnchor:self.heightAnchor],
+     ]];
+ 
+-    NSArray<UITrait>* traits = @[
+-      UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
+-      UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
+-      UITraitUserInterfaceLevel.class
+-    ];
+-
+-    __weak __typeof(self) weakSelf = self;
+-    UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
+-                                     UITraitCollection* previousCollection) {
+-      [weakSelf updateColorOnTraitChange:previousCollection];
+-    };
+-    [self registerForTraitChanges:traits withHandler:handler];
++    if (@available(iOS 17, *)) {
++      NSArray<UITrait>* traits = @[
++        UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
++        UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
++        UITraitUserInterfaceLevel.class
++      ];
++
++      __weak __typeof(self) weakSelf = self;
++      UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
++                                       UITraitCollection* previousCollection) {
++        [weakSelf updateColorOnTraitChange:previousCollection];
++      };
++      [self registerForTraitChanges:traits withHandler:handler];
++    }
+   }
+   return self;
+ }
+@@ -101,4 +103,15 @@ const CGFloat kFaviconContainerWidth = 30;
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateColorOnTraitChange:previousTraitCollection];
++}
++
+ @end
+diff --git a/ios/chrome/common/ui/instruction_view/instruction_view.mm b/ios/chrome/common/ui/instruction_view/instruction_view.mm
+index 5a0b825..89886cc 100644
+--- a/ios/chrome/common/ui/instruction_view/instruction_view.mm
++++ b/ios/chrome/common/ui/instruction_view/instruction_view.mm
+@@ -98,9 +98,11 @@ UIView* CreateIconView(UIImage* icon) {
+         break;
+     }
+     self.layer.cornerRadius = kCornerRadius;
+-    NSArray<UITrait>* traits = @[ UITraitUserInterfaceStyle.class ];
+-    [self registerForTraitChanges:traits
+-                       withAction:@selector(updateColorOnTraitChange)];
++    if (@available(iOS 17, *)) {
++      NSArray<UITrait>* traits = @[ UITraitUserInterfaceStyle.class ];
++      [self registerForTraitChanges:traits
++                         withAction:@selector(updateColorOnTraitChange)];
++    }
+   }
+   return self;
+ }
+@@ -298,4 +300,15 @@ UIView* CreateIconView(UIImage* icon) {
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateColorOnTraitChange];
++}
++
+ @end
+diff --git a/ios/chrome/common/ui/promo_style/promo_style_background_view.mm b/ios/chrome/common/ui/promo_style/promo_style_background_view.mm
+index 9497abb..5878a2b 100644
+--- a/ios/chrome/common/ui/promo_style/promo_style_background_view.mm
++++ b/ios/chrome/common/ui/promo_style/promo_style_background_view.mm
+@@ -59,10 +59,12 @@ BOOL IsCompact(UITraitCollection* traitCollection) {
+       [_rightImageView.leftAnchor constraintEqualToAnchor:self.leftAnchor],
+     ]];
+ 
+-    [self registerForTraitChanges:@[
+-      UITraitVerticalSizeClass.class, UITraitHorizontalSizeClass.class
+-    ]
+-                       withAction:@selector(updateImagesOnNextFrame)];
++    if (@available(iOS 17, *)) {
++      [self registerForTraitChanges:@[
++        UITraitVerticalSizeClass.class, UITraitHorizontalSizeClass.class
++      ]
++                         withAction:@selector(updateImagesOnNextFrame)];
++    }
+   }
+   return self;
+ }
+@@ -119,4 +121,18 @@ BOOL IsCompact(UITraitCollection* traitCollection) {
+                             horizontalRatio:rightImageHorizontalRatio];
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  if (previousTraitCollection.verticalSizeClass != self.traitCollection.verticalSizeClass ||
++      previousTraitCollection.horizontalSizeClass != self.traitCollection.horizontalSizeClass) {
++    [self updateImagesOnNextFrame];
++  }
++}
++
+ @end
+diff --git a/ios/chrome/common/ui/promo_style/promo_style_view_controller.mm b/ios/chrome/common/ui/promo_style/promo_style_view_controller.mm
+index c9916e1..676293a 100644
+--- a/ios/chrome/common/ui/promo_style/promo_style_view_controller.mm
++++ b/ios/chrome/common/ui/promo_style/promo_style_view_controller.mm
+@@ -423,12 +423,14 @@ UIImage* ArrowDownImage() {
+     [self updateUIForContentLoading];
+   }
+ 
+-  NSArray<UITrait>* traits = @[
+-    UITraitVerticalSizeClass.class, UITraitHorizontalSizeClass.class,
+-    UITraitPreferredContentSizeCategory.class
+-  ];
+-  [self registerForTraitChanges:traits
+-                     withAction:@selector(updateUIOnTraitChange)];
++  if (@available(iOS 17, *)) {
++    NSArray<UITrait>* traits = @[
++      UITraitVerticalSizeClass.class, UITraitHorizontalSizeClass.class,
++      UITraitPreferredContentSizeCategory.class
++    ];
++    [self registerForTraitChanges:traits
++                       withAction:@selector(updateUIOnTraitChange)];
++  }
+ }
+ 
+ - (void)viewWillDisappear:(BOOL)animated {
+@@ -1273,9 +1275,23 @@ UIImage* ArrowDownImage() {
+ 
+ #pragma mark - UITextViewDelegate
+ 
++- (BOOL)textView:(UITextView*)textView
++    shouldInteractWithURL:(NSURL*)URL
++                  inRange:(NSRange)characterRange
++              interaction:(UITextItemInteraction)interaction {
++  if (interaction == UITextItemInteractionInvokeDefaultAction) {
++    if (textView != self.disclaimerView ||
++        ![self.delegate respondsToSelector:@selector(didTapURLInDisclaimer:)]) {
++      return YES;
++    }
++    [self.delegate didTapURLInDisclaimer:URL];
++  }
++  return NO;
++}
++
+ - (UIAction*)textView:(UITextView*)textView
+     primaryActionForTextItem:(UITextItem*)textItem
+-               defaultAction:(UIAction*)defaultAction {
++               defaultAction:(UIAction*)defaultAction API_AVAILABLE(ios(17.0)) {
+   if (!(textView == self.disclaimerView &&
+         [self.delegate respondsToSelector:@selector(didTapURLInDisclaimer:)])) {
+     return defaultAction;
+@@ -1300,7 +1316,7 @@ UIImage* ArrowDownImage() {
+ 
+ - (UITextItemMenuConfiguration*)textView:(UITextView*)textView
+             menuConfigurationForTextItem:(UITextItem*)textItem
+-                             defaultMenu:(UIMenu*)defaultMenu {
++                             defaultMenu:(UIMenu*)defaultMenu API_AVAILABLE(ios(17.0)) {
+   // Disable Context menu as this is an internal link.
+   return nil;
+ }
+@@ -1321,4 +1337,15 @@ UIImage* ArrowDownImage() {
+   return YES;
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateUIOnTraitChange];
++}
++
+ @end

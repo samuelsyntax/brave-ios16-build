@@ -1,0 +1,45 @@
+name: Build Brave iOS 16 backport
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  device-build:
+    runs-on: macos-26
+    timeout-minutes: 720
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.28.11'
+      - name: Restore the previous native build
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/brave-ios16-native-cache
+          key: brave-ios16-macos26-arm64-159-variant1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: brave-ios16-macos26-arm64-159-variant1-
+      - name: Build and package the device app
+        id: build
+        env:
+          BRAVE_IOS_LEAN_BUILD: "true"
+        run: bash scripts/build-ios.sh
+      - name: Keep the IPA and build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brave-ios16-build
+          path: artifacts/
+          if-no-files-found: warn
+      - name: Save native build progress
+        if: always() && steps.build.outputs.native-cache-ready == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/brave-ios16-native-cache
+          key: brave-ios16-macos26-arm64-159-variant1-${{ github.run_id }}-${{ github.run_attempt }}
