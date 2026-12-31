@@ -25,6 +25,24 @@ git clone --depth 1 --branch v1.101.65 https://github.com/brave/brave-core.git "
 cd "$core"
 test "$(git rev-parse HEAD)" = 484fba21b2efdb19dd9318760bcfa0650394555f
 
+# Large batches of patch metadata requests can exhaust macOS process slots.
+python3 - <<'PY'
+from pathlib import Path
+
+patcher = Path("build/commands/lib/gitPatcher.js")
+text = patcher.read_text()
+changes = {
+    "    const prepOps = []\n": "    const patchSets = []\n",
+    "      prepOps.push(\n        this.getAppliesTo(patchData.patchPath)\n":
+        "      patchSets.push(\n        await this.getAppliesTo(patchData.patchPath)\n",
+    "    const patchSets = await Promise.all(prepOps)\n": "",
+}
+for before, after in changes.items():
+    assert text.count(before) == 1
+    text = text.replace(before, after)
+patcher.write_text(text)
+PY
+
 pnpm run init --target_os=ios --no-history
 test "$(git rev-parse HEAD)" = 484fba21b2efdb19dd9318760bcfa0650394555f
 df -h "$build_root"
