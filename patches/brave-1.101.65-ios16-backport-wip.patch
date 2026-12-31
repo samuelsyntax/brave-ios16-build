@@ -1,0 +1,2511 @@
+diff --git a/build/commands/lib/buildArgs.ts b/build/commands/lib/buildArgs.ts
+index 98fe9b2b..94446091 100644
+--- a/build/commands/lib/buildArgs.ts
++++ b/build/commands/lib/buildArgs.ts
+@@ -283,6 +283,9 @@ export function getBuildArgs(config: Config) {
+   }
+ 
+   if (config.targetOS === 'ios') {
++    args.is_official_build = false
++    args.ios_deployment_target = '16.4'
++    args.ios_enable_credential_provider_extension = false
+     if (config.targetEnvironment) {
+       args.target_environment = config.targetEnvironment
+     }
+diff --git a/build/node_action.gni b/build/node_action.gni
+index a969ec93..45e730d0 100644
+--- a/build/node_action.gni
++++ b/build/node_action.gni
+@@ -62,10 +62,11 @@ template("node_action") {
+                              "visibility",
+                            ])
+ 
+-    response_file_contents = [
+-      rebase_path(node_bin, root_build_dir),
+-      rebase_path(_node_script, root_build_dir),
+-    ]
++    response_file_contents = [ rebase_path(node_bin, root_build_dir) ]
++    if (defined(invoker.node_options)) {
++      response_file_contents += invoker.node_options
++    }
++    response_file_contents += [ rebase_path(_node_script, root_build_dir) ]
+ 
+     if (defined(invoker.args)) {
+       response_file_contents += invoker.args
+diff --git a/components/common/typescript.gni b/components/common/typescript.gni
+index 8180192e..a4418cf7 100644
+--- a/components/common/typescript.gni
++++ b/components/common/typescript.gni
+@@ -117,6 +117,10 @@ template("transpile_web_ui") {
+ 
+   node_action(target_name) {
+     script = "//brave/build/webpack/transpile-web-ui.ts"
++    if (is_ios) {
++      # Wallet's webpack bundle exceeds the default V8 heap on macOS runners.
++      node_options = [ "--max-old-space-size=4096" ]
++    }
+ 
+     # make sure rebuilds when common files change
+     inputs = brave_common_web_compile_inputs
+diff --git a/ios/app/BUILD.gn b/ios/app/BUILD.gn
+index ca7529f1..d3694794 100644
+--- a/ios/app/BUILD.gn
++++ b/ios/app/BUILD.gn
+@@ -94,7 +94,6 @@ source_set("app") {
+     "//components/sync/base",
+     "//components/sync/service",
+     "//components/variations",
+-    "//ios/chrome/app:app_internal",
+     "//ios/chrome/app:tests_fake_hook",
+     "//ios/chrome/app/startup",
+     "//ios/chrome/app/startup:startup_basic",
+diff --git a/ios/brave-ios/App/Client.xcodeproj/project.pbxproj b/ios/brave-ios/App/Client.xcodeproj/project.pbxproj
+index 079dd325..ba9f05d2 100644
+--- a/ios/brave-ios/App/Client.xcodeproj/project.pbxproj
++++ b/ios/brave-ios/App/Client.xcodeproj/project.pbxproj
+@@ -13,7 +13,6 @@
+ 		270ECFC82838210F0089B8B7 /* Brave in Frameworks */ = {isa = PBXBuildFile; productRef = 270ECFC72838210F0089B8B7 /* Brave */; };
+ 		2714EE6B2AF2D4CD002090A9 /* AuthenticationServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2714EE6A2AF2D4CD002090A9 /* AuthenticationServices.framework */; };
+ 		2714EE6E2AF2D4CD002090A9 /* CredentialProviderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2714EE6D2AF2D4CD002090A9 /* CredentialProviderViewController.swift */; };
+-		2714EE762AF2D4CD002090A9 /* AutoFillProvider.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 2714EE692AF2D4CD002090A9 /* AutoFillProvider.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+ 		2714EE8D2AF3F476002090A9 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 2714EE8C2AF3F476002090A9 /* Main.storyboard */; };
+ 		2714EE8E2AF3F656002090A9 /* AuthenticationServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2714EE6A2AF2D4CD002090A9 /* AuthenticationServices.framework */; };
+ 		271C57792B07F036008D824E /* CredentialProviderUI in Frameworks */ = {isa = PBXBuildFile; productRef = 271C57782B07F036008D824E /* CredentialProviderUI */; };
+@@ -167,7 +166,6 @@
+ 			files = (
+ 				CA8B4AF0276A8339002120F7 /* BraveWidgetsExtension.appex in Embed App Extensions */,
+ 				27F4439F2135E11200296C58 /* ShareExtension.appex in Embed App Extensions */,
+-				2714EE762AF2D4CD002090A9 /* AutoFillProvider.appex in Embed App Extensions */,
+ 				2FD860CA29C3D686005AADD1 /* BraveWireGuard.appex in Embed App Extensions */,
+ 				2FE7D5292B509DA50039FBA4 /* ActionExtension.appex in Embed App Extensions */,
+ 				2F6931BB260CFB3700ECEB38 /* BrowserIntents.appex in Embed App Extensions */,
+@@ -1082,7 +1080,6 @@
+ 				2F6931BA260CFB3700ECEB38 /* PBXTargetDependency */,
+ 				2FD860C929C3D686005AADD1 /* PBXTargetDependency */,
+ 				2FE7D5282B509DA50039FBA4 /* PBXTargetDependency */,
+-				2714EE752AF2D4CD002090A9 /* PBXTargetDependency */,
+ 			);
+ 			fileSystemSynchronizedGroups = (
+ 				272B79CE2E71D9D10034698E /* AppIcons */,
+@@ -2288,7 +2285,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
++				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+ 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+ 				LOCALIZED_STRING_SWIFTUI_SUPPORT = NO;
+ 				MTL_ENABLE_DEBUG_INFO = YES;
+@@ -2503,7 +2500,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
++				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+ 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+ 				LIBRARY_SEARCH_PATHS = "$(BUILD_DIR)/Release$(EFFECTIVE_PLATFORM_NAME)";
+ 				LOCALIZED_STRING_SWIFTUI_SUPPORT = NO;
+@@ -3605,7 +3602,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
++				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+ 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+ 				LIBRARY_SEARCH_PATHS = "$(BUILD_DIR)/Release$(EFFECTIVE_PLATFORM_NAME)";
+ 				LOCALIZED_STRING_SWIFTUI_SUPPORT = NO;
+@@ -3693,7 +3690,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
++				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+ 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+ 				LIBRARY_SEARCH_PATHS = "$(BUILD_DIR)/Release$(EFFECTIVE_PLATFORM_NAME)";
+ 				LOCALIZED_STRING_SWIFTUI_SUPPORT = NO;
+@@ -3778,7 +3775,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
++				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+ 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+ 				LIBRARY_SEARCH_PATHS = "$(BUILD_DIR)/Release$(EFFECTIVE_PLATFORM_NAME)";
+ 				LOCALIZED_STRING_SWIFTUI_SUPPORT = NO;
+@@ -3862,7 +3859,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
++				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
+ 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+ 				LOCALIZED_STRING_SWIFTUI_SUPPORT = NO;
+ 				MTL_ENABLE_DEBUG_INFO = YES;
+diff --git a/ios/brave-ios/App/Configuration/Release.xcconfig b/ios/brave-ios/App/Configuration/Release.xcconfig
+index 535ac4a6..1e39fc2f 100644
+--- a/ios/brave-ios/App/Configuration/Release.xcconfig
++++ b/ios/brave-ios/App/Configuration/Release.xcconfig
+@@ -4,10 +4,10 @@
+ 
+ #include "Base.xcconfig"
+ 
+-MOZ_BUNDLE_DISPLAY_NAME = Brave
++MOZ_BUNDLE_DISPLAY_NAME = Brave iOS 16
+ 
+ // Bundle Identifier
+-MOZ_BUNDLE_ID = $(BASE_BUNDLE_ID).browser
++MOZ_BUNDLE_ID = $(BASE_BUNDLE_ID).browser.ios16backport
+ BRAVE_GROUP_ID = group.$(MOZ_BUNDLE_ID)
+ 
+ // Flag to indicate if we want to include the debug settings bundle or not
+diff --git a/ios/brave-ios/Package.swift b/ios/brave-ios/Package.swift
+index 7cbc1563..25961d29 100644
+--- a/ios/brave-ios/Package.swift
++++ b/ios/brave-ios/Package.swift
+@@ -10,7 +10,7 @@ import PackageDescription
+ var package = Package(
+   name: "Brave",
+   defaultLocalization: "en",
+-  platforms: [.iOS(.v18)],
++  platforms: [.iOS("16.4")],
+   products: [
+     .library(name: "Brave", targets: ["Brave"]),
+     .library(name: "Shared", targets: ["Shared"]),
+diff --git a/ios/brave-ios/Sources/AIChat/Components/Paywall/AIChatPaywallView.swift b/ios/brave-ios/Sources/AIChat/Components/Paywall/AIChatPaywallView.swift
+index 0d59cfed..dae352b1 100644
+--- a/ios/brave-ios/Sources/AIChat/Components/Paywall/AIChatPaywallView.swift
++++ b/ios/brave-ios/Sources/AIChat/Components/Paywall/AIChatPaywallView.swift
+@@ -149,7 +149,7 @@ public struct AIChatPaywallView: View {
+           dismissButton: .default(Text(Strings.OKString))
+         )
+       }
+-      .onChange(of: shouldDismiss) { _, shouldDismiss in
++      .onChange(of: shouldDismiss) { shouldDismiss in
+         premiumUpgrageSuccessful?(selectedTierType)
+ 
+         if shouldDismiss {
+diff --git a/ios/brave-ios/Sources/AIChat/WebUI/AIChatSettingsView.swift b/ios/brave-ios/Sources/AIChat/WebUI/AIChatSettingsView.swift
+index 5f752cae..951d76b8 100644
+--- a/ios/brave-ios/Sources/AIChat/WebUI/AIChatSettingsView.swift
++++ b/ios/brave-ios/Sources/AIChat/WebUI/AIChatSettingsView.swift
+@@ -12,7 +12,7 @@ import SwiftUI
+ 
+ /// Displays settings associated with AI Chat
+ public struct AIChatSettingsView: View {
+-  @Bindable var viewModel: AIChatSettingsViewModel
++  @ObservedObject var viewModel: AIChatSettingsViewModel
+ 
+   @ObservedObject private var leoInQuickSearchBarEnabled = Preferences.AIChat
+     .leoInQuickSearchBarEnabled
+@@ -189,7 +189,7 @@ public struct AIChatSettingsView: View {
+   }
+ 
+   private struct SubscriptionSummarySection: View {
+-    var viewModel: AIChatSettingsViewModel
++    @ObservedObject var viewModel: AIChatSettingsViewModel
+ 
+     @State private var isPaywallPresented: Bool = false
+     @State private var isAppStoreConnectionErrorPresented: Bool = false
+diff --git a/ios/brave-ios/Sources/AIChat/WebUI/AIChatSettingsViewModel.swift b/ios/brave-ios/Sources/AIChat/WebUI/AIChatSettingsViewModel.swift
+index bb4eebaf..7b633e3f 100644
+--- a/ios/brave-ios/Sources/AIChat/WebUI/AIChatSettingsViewModel.swift
++++ b/ios/brave-ios/Sources/AIChat/WebUI/AIChatSettingsViewModel.swift
+@@ -12,14 +12,13 @@ import StoreKit
+ /// A view model to power the AI Chat settings UI
+ ///
+ /// This view model wraps a AIChatSettingsHelper and StoreKit/SkusService related classes
+-@Observable
+-public class AIChatSettingsViewModel: AIChatSettingsHelperDelegate {
++public class AIChatSettingsViewModel: ObservableObject, AIChatSettingsHelperDelegate {
+   let helper: any AIChatSettingsHelper
+   let storeSDK: BraveStoreSDK
+ 
+   private let skusService: (any SkusSkusService)?
+   private let calendar: Calendar
+-  @ObservationIgnored private var cancellable: AnyCancellable?
++  private var cancellable: AnyCancellable?
+ 
+   public init(
+     helper: any AIChatSettingsHelper,
+@@ -50,11 +49,11 @@ public class AIChatSettingsViewModel: AIChatSettingsHelperDelegate {
+ 
+   // MARK: Models
+ 
+-  private(set) var modelsWithSubtitles: [AiChat.ModelWithSubtitle]
++  @Published private(set) var modelsWithSubtitles: [AiChat.ModelWithSubtitle]
+ 
+   // The observable value held since the AIChatSettingsHelper doesn't actually store the selected
+   // default model, only the key associated with the model
+-  private var _defaultModelWithSubtitle: AiChat.ModelWithSubtitle?
++  @Published private var _defaultModelWithSubtitle: AiChat.ModelWithSubtitle?
+ 
+   var defaultModelWithSubtitle: AiChat.ModelWithSubtitle? {
+     get {
+@@ -69,7 +68,7 @@ public class AIChatSettingsViewModel: AIChatSettingsHelperDelegate {
+ 
+   // MARK: Custom Models
+ 
+-  private(set) var customModels: [AiChat.Model]
++  @Published private(set) var customModels: [AiChat.Model]
+ 
+   // MARK: Subscription Details
+ 
+@@ -88,7 +87,7 @@ public class AIChatSettingsViewModel: AIChatSettingsHelperDelegate {
+     case inactive(_ productsLoaded: Bool)
+   }
+ 
+-  var premiumStatus: PremiumStatus = .unknown
++  @Published var premiumStatus: PremiumStatus = .unknown
+ 
+   @MainActor func updatePremiumStatus() async {
+     let status = await withCheckedContinuation { continuation in
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Autofill/AutofillPrivacyLock.swift b/ios/brave-ios/Sources/Brave/Frontend/Autofill/AutofillPrivacyLock.swift
+index 8e8bfadc..5aab1c2d 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Autofill/AutofillPrivacyLock.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Autofill/AutofillPrivacyLock.swift
+@@ -4,25 +4,25 @@
+ // You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import BraveStrings
++import Combine
+ import LocalAuthentication
+ import SwiftUI
+ 
+ /// Biometric/passcode gate for autofill management screens.
+-/// `ManagePasswordsView` keeps one `@State` instance and combines `lock()` / `authenticate(onFailure:)`
++/// `ManagePasswordsView` keeps one `@StateObject` instance and combines `lock()` / `authenticate(onFailure:)`
+ /// with scene lifecycle (`didEnterBackground` / `willEnterForeground`). Child screens get privacy styling
+ /// via `\.redactionReasons` (and related modifiers), not via this type in the environment.
+ ///
+ /// ```swift
+-/// @State private var lock = AutofillPrivacyLock()
++/// @StateObject private var lock = AutofillPrivacyLock()
+ /// .onAppear { Task { await lock.authenticate(onFailure: exit) } }
+ /// .onReceive(didEnterBackground) { lock.lock() }
+ /// .onReceive(willEnterForeground) { Task { await lock.authenticate(onFailure: exit) } }
+ /// ```
+ @MainActor
+-@Observable
+-final class AutofillPrivacyLock {
+-  private(set) var isAuthenticated = false
+-  private(set) var isAuthenticating = false
++final class AutofillPrivacyLock: ObservableObject {
++  @Published private(set) var isAuthenticated = false
++  @Published private(set) var isAuthenticating = false
+ 
+   /// True when re-authentication is required (not authenticated or prompt in flight).
+   var isLocked: Bool { !isAuthenticated || isAuthenticating }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsView.swift
+index ddcbe942..9627f944 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsView.swift
+@@ -13,14 +13,14 @@ import SwiftUI
+ 
+ struct ManagePasswordsView: View {
+   private typealias GroupID = ManagePasswordsViewModel.GroupID
+-  @Bindable var viewModel: ManagePasswordsViewModel
++  @ObservedObject var viewModel: ManagePasswordsViewModel
+ 
+   @Environment(\.dismiss) private var dismiss
+   @Environment(\.autofillPrivacyLockExitOnFailure) private var privacyLockExitOnFailure
+   @Environment(\.editMode) private var editMode
+   @Environment(\.redactionReasons) private var redactionReasons
+   @ObservedObject private var saveLogins = Preferences.General.saveLogins
+-  @State private var privacyLock = AutofillPrivacyLock()
++  @StateObject private var privacyLock = AutofillPrivacyLock()
+   @State private var selectedGroupIds: Set<GroupID> = []
+   @State private var isDeleteSelectionDialogPresented: Bool = false
+   @State private var isSceneInactive = false
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsViewModel.swift b/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsViewModel.swift
+index 4885873c..84469902 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsViewModel.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsViewModel.swift
+@@ -5,15 +5,15 @@
+ 
+ import BraveCore
+ import BraveShared
++import Combine
+ import SwiftUI
+ 
+ @MainActor
+-@Observable
+-class ManagePasswordsViewModel {
+-  var isFetching: Bool = false
+-  var searchText: String = ""
+-  private(set) var allowedGroups: [(domain: String, credentials: [CWVPassword])] = []
+-  private(set) var blockedGroups: [(domain: String, credentials: [CWVPassword])] = []
++class ManagePasswordsViewModel: ObservableObject {
++  @Published var isFetching: Bool = false
++  @Published var searchText: String = ""
++  @Published private(set) var allowedGroups: [(domain: String, credentials: [CWVPassword])] = []
++  @Published private(set) var blockedGroups: [(domain: String, credentials: [CWVPassword])] = []
+ 
+   /// Filtered view of `allowedGroups` for display. Never mutates the source of truth.
+   var filteredAllowedGroups: [(domain: String, credentials: [CWVPassword])] {
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+Wallet.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+Wallet.swift
+index 71b2f62d..971432d9 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+Wallet.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+Wallet.swift
+@@ -225,7 +225,7 @@ extension BrowserViewController {
+ 
+       var body: some View {
+         AddressQRCodeScannerView(coin: BraveWallet.CoinType.eth, address: $address)
+-          .onChange(of: address) { _, newValue in
++          .onChange(of: address) { newValue in
+             guard !complete, !newValue.isEmpty else { return }
+             complete = true
+             onFound(newValue)
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BrowserViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BrowserViewController.swift
+index 3b45693f..2613d539 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BrowserViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BrowserViewController.swift
+@@ -466,9 +466,11 @@ public class BrowserViewController: UIViewController {
+     coordinator.animate(
+       alongsideTransition: { context in
+         self.braveTalkJitsiCoordinator.resetPictureInPictureBounds(.init(size: size))
++        #if compiler(>=6.4)
+         if #available(iOS 27.1, *) {
+           self.setNeedsUpdateOfVerticalBarConfiguration()
+         }
++        #endif
+       }
+     )
+   }
+@@ -844,9 +846,11 @@ public class BrowserViewController: UIViewController {
+           self.bottomBarKeyboardBackground.backgroundColor =
+             self.privateBrowsingManager.browserColors.chromeBackground
+           self.setNeedsStatusBarAppearanceUpdate()
++          #if compiler(>=6.4)
+           if #available(iOS 27.1, *) {
+             self.setNeedsUpdateOfVerticalBarConfiguration()
+           }
++          #endif
+         }
+       }
+     )
+@@ -1054,6 +1058,7 @@ public class BrowserViewController: UIViewController {
+     }
+   }
+ 
++  #if compiler(>=6.4)
+   @available(iOS 27.1, *)
+   public override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
+     guard let effectiveGeometry = view.window?.windowScene?.effectiveGeometry else {
+@@ -1066,6 +1071,7 @@ public class BrowserViewController: UIViewController {
+     }
+     return .automatic
+   }
++  #endif
+ 
+   override public func viewDidLoad() {
+     super.viewDidLoad()
+@@ -1164,23 +1170,18 @@ public class BrowserViewController: UIViewController {
+       }
+     }
+ 
+-    func observeAdblockChangeForDataSavedP3A(from oldValue: Int) {
+-      let stats = BraveGlobalShieldStats.shared
+-      withObservationTracking {
+-        let newValue = stats.adblock
+-        let change = newValue - oldValue
++    let stats = BraveGlobalShieldStats.shared
++    stats.$adblock
++      .removeDuplicates()
++      .scan((stats.adblock, stats.adblock)) { ($0.1, $1) }
++      .receive(on: DispatchQueue.main)
++      .sink { [weak self] values in
++        let change = values.1 - values.0
+         if change > 0 {
+-          recordDataSavedP3A(change: change)
+-        }
+-      } onChange: {
+-        let oldValue = stats.adblock
+-        DispatchQueue.main.async {
+-          observeAdblockChangeForDataSavedP3A(from: oldValue)
++          self?.recordDataSavedP3A(change: change)
+         }
+       }
+-    }
+-
+-    observeAdblockChangeForDataSavedP3A(from: BraveGlobalShieldStats.shared.adblock)
++      .store(in: &cancellables)
+ 
+     KeyboardHelper.defaultHelper.addDelegate(self)
+     UNUserNotificationCenter.current().delegate = self
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Helpers/YoutubeQualityTabHelper.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Helpers/YoutubeQualityTabHelper.swift
+index 6f03b98a..0456ce69 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Helpers/YoutubeQualityTabHelper.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Helpers/YoutubeQualityTabHelper.swift
+@@ -8,7 +8,6 @@ import BraveShared
+ import BraveUI
+ import Combine
+ import Foundation
+-import Observation
+ import Preferences
+ import Shared
+ import Web
+@@ -30,6 +29,7 @@ class YoutubeQualityTabHelper: NSObject, TabObserver {
+   private var url: URL?
+   private weak var tab: (any TabState)?
+   private let prefChangeRegistrar: PrefChangeRegistrar
++  private var reachabilitySubscription: AnyCancellable?
+ 
+   public init(tab: some TabState) {
+     self.tab = tab
+@@ -39,23 +39,15 @@ class YoutubeQualityTabHelper: NSObject, TabObserver {
+     super.init()
+ 
+     tab.addObserver(self)
+-    self.observeReachability()
++    reachabilitySubscription = Reachability.shared.$status.sink { [weak self] status in
++      self?.tab?.youtubeQualityTabHelper?.setHighQuality(networkStatus: status)
++    }
+ 
+     prefChangeRegistrar.addObserver(forPath: kYouTubeAutoQualityMode) { [weak self] _ in
+       self?.setHighQuality(networkStatus: Reachability.shared.status)
+     }
+   }
+ 
+-  private func observeReachability() {
+-    _ = withObservationTracking { [weak self] in
+-      self?.tab?.youtubeQualityTabHelper?.setHighQuality(networkStatus: Reachability.shared.status)
+-    } onChange: { [weak self] in
+-      DispatchQueue.main.async {
+-        self?.observeReachability()
+-      }
+-    }
+-  }
+-
+   private func setHighQuality(networkStatus: Reachability.Status) {
+     guard let tab else { return }
+     let enabled = YoutubeQualityTabHelper.canEnableHighQuality(
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/StatsSectionProvider.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/StatsSectionProvider.swift
+index d1f09b15..7ea463d1 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/StatsSectionProvider.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/StatsSectionProvider.swift
+@@ -99,7 +99,7 @@ struct StatsNTPWidget: View {
+   var openPrivacyHubPressed: () -> Void
+   var hidePrivacyHubPressed: () -> Void
+ 
+-  private let stats = BraveGlobalShieldStats.shared
++  @ObservedObject private var stats = BraveGlobalShieldStats.shared
+ 
+   private struct StatLabeledContentStyle: LabeledContentStyle {
+     func makeBody(configuration: Configuration) -> some View {
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesOverflowSectionProvider.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesOverflowSectionProvider.swift
+index 779b9c5d..f90365b6 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesOverflowSectionProvider.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesOverflowSectionProvider.swift
+@@ -4,8 +4,8 @@
+ // file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import BraveUI
++import Combine
+ import Foundation
+-import Observation
+ import Shared
+ import UIKit
+ 
+@@ -60,6 +60,7 @@ class TopSitesOverflowSectionProvider: NSObject, NTPObservableSectionProvider {
+   >
+ 
+   private let tileSource: TopSitesTileSource
++  private var tileSubscription: AnyCancellable?
+   /// The tiles the top sites section is currently showing, whose count decides whether there is
+   /// any overflow to reveal. Kept separate from the source for the same reason as the top sites
+   /// section: so that it can't change underneath the collection view while a reload is pending.
+@@ -74,19 +75,14 @@ class TopSitesOverflowSectionProvider: NSObject, NTPObservableSectionProvider {
+ 
+     super.init()
+ 
+-    updateTiles()
+-  }
+-
+-  /// Snapshots the source's tiles and re-arms tracking for the next change.
+-  private func updateTiles() {
+-    tiles = withObservationTracking {
+-      tileSource.tiles
+-    } onChange: { [weak self] in
+-      DispatchQueue.main.async {
+-        self?.updateTiles()
++    tiles = tileSource.tiles
++    tileSubscription = tileSource.$tiles
++      .dropFirst()
++      .debounce(for: .zero, scheduler: DispatchQueue.main)
++      .sink { [weak self] tiles in
++        self?.tiles = tiles
+         self?.sectionDidChange?()
+       }
+-    }
+   }
+ 
+   @objc private func tappedButton() {
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesSectionProvider.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesSectionProvider.swift
+index e7883721..889ed2a0 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesSectionProvider.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesSectionProvider.swift
+@@ -5,9 +5,9 @@
+ 
+ import BraveCore
+ import BraveUI
++import Combine
+ import Data
+ import Foundation
+-import Observation
+ import Shared
+ import UIKit
+ 
+@@ -28,6 +28,7 @@ class TopSitesSectionProvider: NSObject, NTPObservableSectionProvider {
+ 
+   private let isPrivateBrowsing: Bool
+   private let tileSource: TopSitesTileSource
++  private var tileSubscription: AnyCancellable?
+   /// The tiles the collection view is currently showing. Kept separate from the source so that the
+   /// item count and the items themselves can't disagree while a reload is pending (drag to order)
+   private var tiles: [TopSiteTile] = []
+@@ -47,19 +48,14 @@ class TopSitesSectionProvider: NSObject, NTPObservableSectionProvider {
+ 
+     super.init()
+ 
+-    updateTiles()
+-  }
+-
+-  /// Snapshots the source's tiles and re-arms tracking for the next change.
+-  private func updateTiles() {
+-    tiles = withObservationTracking {
+-      tileSource.tiles
+-    } onChange: { [weak self] in
+-      DispatchQueue.main.async {
+-        self?.updateTiles()
++    tiles = tileSource.tiles
++    tileSubscription = tileSource.$tiles
++      .dropFirst()
++      .debounce(for: .zero, scheduler: DispatchQueue.main)
++      .sink { [weak self] tiles in
++        self?.tiles = tiles
+         self?.sectionDidChange?()
+       }
+-    }
+   }
+ 
+   static var defaultIconSize = CGSize(width: 64, height: TopSitesCell.height(forWidth: 64))
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesTileSource.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesTileSource.swift
+index d4114979..e03e2565 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesTileSource.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesTileSource.swift
+@@ -4,6 +4,7 @@
+ // file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import BraveCore
++import Combine
+ import CoreData
+ import Data
+ import Foundation
+@@ -48,13 +49,12 @@ extension TopSiteTile {
+ 
+ /// The tiles shown in the top sites UI. Owns the favorites fetch, the most visited observation and
+ /// the mode rules so that consumers only render `tiles`.
+-@Observable
+ class TopSitesTileSource: NSObject {
+   /// Caps favorites and most visited to the same number of tiles.
+   static let maxNumberOfTiles: Int = 20
+ 
+   /// The tiles to display, in display order.
+-  private(set) var tiles: [TopSiteTile] = []
++  @Published private(set) var tiles: [TopSiteTile] = []
+ 
+   /// Reordering only applies to favorites, and only when there is more than one to reorder.
+   var isReorderingEnabled: Bool {
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Browser/PlaylistChangeFoldersView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Browser/PlaylistChangeFoldersView.swift
+index 01029c50..e79e9326 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Browser/PlaylistChangeFoldersView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Browser/PlaylistChangeFoldersView.swift
+@@ -97,7 +97,7 @@ struct PlaylistChangeFoldersView: View {
+         .buttonStyle(.outline)
+       }
+     }
+-    .onChange(of: selectedFolderID) { _, newValue in
++    .onChange(of: selectedFolderID) { newValue in
+       guard let folder = folders.first(where: { $0.id == newValue }) else { return }
+       PlaylistItem.moveItems(items: [item.objectID], to: folder.uuid)
+     }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Debug/PlaylistDebugCacheManagementView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Debug/PlaylistDebugCacheManagementView.swift
+index 9f327d61..56ad28fe 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Debug/PlaylistDebugCacheManagementView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Debug/PlaylistDebugCacheManagementView.swift
+@@ -46,7 +46,7 @@ struct PlaylistDebugCacheManagementView: View {
+       }
+ 
+       Toggle("Simulate disk ≥90% full", isOn: $simulateDiskEncumbered)
+-        .onChange(of: simulateDiskEncumbered) { _, newValue in
++        .onChange(of: simulateDiskEncumbered) { newValue in
+           Task { @MainActor in
+             PlaylistManager.shared.debugForceDiskSpaceEncumbered = newValue
+             refreshStatus()
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewToolbar.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewToolbar.swift
+index 7edb0e6f..1f1341cb 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewToolbar.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewToolbar.swift
+@@ -11,7 +11,7 @@ import UIKit
+ import Web
+ 
+ struct QuickViewToolbarView: View {
+-  let viewModel: QuickViewToolbarModel
++  @ObservedObject var viewModel: QuickViewToolbarModel
+   /// An invisible `UIView` background lives in SwiftUI for UIKit API to reference later
+   var shieldBackgroundView: InvisibleUIView = .init()
+   var shareBackgroundView: InvisibleUIView = .init()
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewToolbarModel.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewToolbarModel.swift
+index e10df016..203d350c 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewToolbarModel.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewToolbarModel.swift
+@@ -5,6 +5,7 @@
+ 
+ import BraveCore
+ import BraveShared
++import Combine
+ import Shared
+ import Strings
+ import SwiftUI
+@@ -25,30 +26,29 @@ enum QuickViewActionButton {
+   case sslStatus
+ }
+ 
+-@Observable
+-class QuickViewToolbarModel {
+-  var url: URL {
++class QuickViewToolbarModel: ObservableObject {
++  @Published var url: URL {
+     didSet { updateDisplayInfo() }
+   }
+-  var displayURL: String = ""
+-  var isURLLeftToRight: Bool = false
+-  var secureContentState: SecureContentState = .unknown
++  @Published var displayURL: String = ""
++  @Published var isURLLeftToRight: Bool = false
++  @Published var secureContentState: SecureContentState = .unknown
+   var secondaryTopButton: QuickViewActionButton? {
+     if readerModeState != .unavailable { return .readerMode }
+     return nil
+   }
+-  var isPrivate: Bool = false
+-  var canGoBack: Bool = false
+-  var canGoForward: Bool = false
+-  var isShieldEnabled: Bool = true
+-  var readerModeState: ReaderModeState = .unavailable
+-  var isPlaylistEnabled: Bool = false
+-  var isTranslateEnabled: Bool = false
+-  var loadingProgress: Double = 0.0
++  @Published var isPrivate: Bool = false
++  @Published var canGoBack: Bool = false
++  @Published var canGoForward: Bool = false
++  @Published var isShieldEnabled: Bool = true
++  @Published var readerModeState: ReaderModeState = .unavailable
++  @Published var isPlaylistEnabled: Bool = false
++  @Published var isTranslateEnabled: Bool = false
++  @Published var loadingProgress: Double = 0.0
+   var onActionButton: ((QuickViewActionButton) -> Void)?
+   var onTappedCollapsedBarTopArea: (() -> Void)?
+-  var collapseProgress: CGFloat = 0.0
+-  private(set) var isProgressBarVisible: Bool = false
++  @Published var collapseProgress: CGFloat = 0.0
++  @Published private(set) var isProgressBarVisible: Bool = false
+   private var loadingCompletionTask: Task<Void, Error>?
+ 
+   init(
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/Synced/SyncedTabsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/Synced/SyncedTabsView.swift
+index 6a8f5a05..1b779c82 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/Synced/SyncedTabsView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/Synced/SyncedTabsView.swift
+@@ -7,6 +7,7 @@ import BraveCore
+ import BraveShared
+ import BraveStrings
+ import BraveUI
++import Combine
+ import DesignSystem
+ import Favicon
+ import Preferences
+@@ -22,13 +23,11 @@ protocol OpenTabsModel {
+ extension BraveOpenTabsAPI: OpenTabsModel {}
+ 
+ /// Wraps a BraveOpenTabsAPI instance in an observable model
+-@Observable
+-@MainActor private class SyncedOpenTabsModel {
++@MainActor private class SyncedOpenTabsModel: ObservableObject {
+   private let openTabs: any OpenTabsModel
+-  @ObservationIgnored
+   private var listener: OpenTabsSessionStateListener?
+ 
+-  private(set) var sessions: [OpenDistantSession] = []
++  @Published private(set) var sessions: [OpenDistantSession] = []
+ 
+   init(openTabs: any OpenTabsModel) {
+     self.openTabs = openTabs
+@@ -49,7 +48,7 @@ struct SyncedTabsView: View {
+   var urlActionHandler: ToolbarUrlActionsDelegate?
+   var openSyncSettings: () -> Void
+ 
+-  private var model: SyncedOpenTabsModel
++  @StateObject private var model: SyncedOpenTabsModel
+   @State private var searchQuery: String = ""
+   @ObservedObject private var syncOpenTabsEnabled = Preferences.Chromium.syncOpenTabsEnabled
+   @ObservedObject private var syncEnabled = Preferences.Chromium.syncEnabled
+@@ -60,7 +59,7 @@ struct SyncedTabsView: View {
+     urlActionHandler: ToolbarUrlActionsDelegate? = nil,
+     openSyncSettings: @escaping () -> Void = {}
+   ) {
+-    self.model = .init(openTabs: openTabs)
++    _model = StateObject(wrappedValue: SyncedOpenTabsModel(openTabs: openTabs))
+     self.urlActionHandler = urlActionHandler
+     self.openSyncSettings = openSyncSettings
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridItemView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridItemView.swift
+index 37d89353..868ae263 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridItemView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridItemView.swift
+@@ -4,26 +4,25 @@
+ // You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import BraveStrings
++import Combine
+ import Favicon
+ import Foundation
+ import SwiftUI
+ import Web
+ 
+-@Observable
+-class TabGridItemViewModel: TabObserver {
+-  private(set) var favicon: Favicon?
+-  private(set) var title: String?
+-  private(set) var snapshot: UIImage?
+-  private(set) var isVisible: Bool = false
+-  var isSelectedInEditMode: Bool = false
+-  var isPrivateBrowsing: Bool = false
+-  var swipeToDeleteGestureState: GestureState?
++class TabGridItemViewModel: ObservableObject, TabObserver {
++  @Published private(set) var favicon: Favicon?
++  @Published private(set) var title: String?
++  @Published private(set) var snapshot: UIImage?
++  @Published private(set) var isVisible: Bool = false
++  @Published var isSelectedInEditMode: Bool = false
++  @Published var isPrivateBrowsing: Bool = false
++  @Published var swipeToDeleteGestureState: GestureState?
+ 
+   struct GestureState {
+     var initialCenter: CGPoint = .zero
+   }
+ 
+-  @ObservationIgnored
+   private weak var tab: (any TabState)?
+ 
+   deinit {
+@@ -85,7 +84,7 @@ struct TabGridItemView: View {
+     case closedTab
+   }
+ 
+-  var viewModel: TabGridItemViewModel
++  @ObservedObject var viewModel: TabGridItemViewModel
+   var actionHandler: (Action) -> Void
+ 
+   var browserColors: BrowserColors {
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridPrivateTabsSettingsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridPrivateTabsSettingsView.swift
+index 067052da..48e2d4f5 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridPrivateTabsSettingsView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridPrivateTabsSettingsView.swift
+@@ -10,7 +10,7 @@ import Strings
+ import SwiftUI
+ 
+ struct TabGridPrivateTabsSettings: View {
+-  var viewModel: TabGridViewModel
++  @ObservedObject var viewModel: TabGridViewModel
+ 
+   @State private var context: LAContext = .init()
+   @Environment(\.dismiss) private var dismiss
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift
+index 42d6bd0e..72b7963c 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift
+@@ -57,7 +57,7 @@ class TabGridHostingController: UIHostingController<TabGridView> {
+ }
+ 
+ struct TabGridView: View {
+-  @Bindable var viewModel: TabGridViewModel
++  @ObservedObject var viewModel: TabGridViewModel
+   var containerView: TabGridContainerView
+   var didAddTab: () -> Void
+ 
+@@ -227,7 +227,7 @@ struct TabGridView: View {
+       }
+       .contentShape(.rect)  // Dont trigger background tap from tapping empty area
+     }
+-    .onChange(of: viewModel.isSearching) { oldValue, newValue in
++    .onChange(of: viewModel.isSearching) { newValue in
+       // Reset the bottom inset since we hide the footer when searching
+       if newValue {
+         insets.bottom = 0
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridViewModel.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridViewModel.swift
+index a48850ff..a755fa2b 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridViewModel.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridViewModel.swift
+@@ -12,13 +12,12 @@ import SwiftUI
+ import Web
+ 
+ @MainActor
+-@Observable
+-class TabGridViewModel {
+-  private var _isPrivateBrowsing: Bool = false
+-  private(set) var tabs: [any TabState] = []
+-  private(set) var isPrivateTabsLocked: Bool = false
++class TabGridViewModel: ObservableObject {
++  @Published private var _isPrivateBrowsing: Bool = false
++  @Published private(set) var tabs: [any TabState] = []
++  @Published private(set) var isPrivateTabsLocked: Bool = false
+   var onModeSwitchComplete: (() -> Void)?
+-  private(set) var isSceneActive: Bool = true
++  @Published private(set) var isSceneActive: Bool = true
+ 
+   var isPrivateBrowsing: Bool {
+     get {
+@@ -33,7 +32,7 @@ class TabGridViewModel {
+     }
+   }
+ 
+-  var isSearching: Bool = false {
++  @Published var isSearching: Bool = false {
+     didSet {
+       if !isSearching {
+         searchQuery = ""
+@@ -42,7 +41,7 @@ class TabGridViewModel {
+     }
+   }
+ 
+-  var searchQuery: String = "" {
++  @Published var searchQuery: String = "" {
+     didSet {
+       // Avoid updating tabs if the search query hasn't changed
+       if oldValue == searchQuery { return }
+@@ -54,16 +53,12 @@ class TabGridViewModel {
+     }
+   }
+ 
+-  @ObservationIgnored
+   private var cancellables: Set<AnyCancellable> = []
+   private let tabManager: TabManager
+-  @ObservationIgnored
+   private var tabManagerObserver: TabManagerObserver?
+-  @ObservationIgnored
+   private var isPrivateTabsUnlockedThisSession: Bool = false
+ 
+   // Dependencies
+-  @ObservationIgnored
+   private(set) weak var toolbarUrlActionsDelegate: ToolbarUrlActionsDelegate?
+   let historyModel: HistoryModel?
+   let openTabsModel: OpenTabsModel?
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/BottomToolbarView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/BottomToolbarView.swift
+index d4c9dc4b..3a4fb19c 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/BottomToolbarView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/BottomToolbarView.swift
+@@ -91,16 +91,16 @@ class BottomToolbarView: UIView, ToolbarProtocol {
+     updateColors()
+     configureToolbarMenus(state: toolbarState)
+ 
+-    if #unavailable(iOS 26.0) {
+-      startObservingProperties()
+-    }
+-
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+-      self.helper?.updateForTraitCollection(
+-        self.traitCollection,
+-        browserColors: self.privateBrowsingManager.browserColors,
+-        isBottomToolbar: true
+-      )
++    updateObservedProperties()
++    toolbarState.objectWillChange
++      .debounce(for: .zero, scheduler: DispatchQueue.main)
++      .sink { [weak self] in self?.updateObservedProperties() }
++      .store(in: &cancellables)
++
++    if #available(iOS 17.0, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.updateForPreferredContentSize()
++      }
+     }
+   }
+ 
+@@ -130,19 +130,23 @@ class BottomToolbarView: UIView, ToolbarProtocol {
+     addOrSearchView.view = isNewTabPage ? searchButton : addTabButton
+   }
+ 
+-  @available(iOS, introduced: 18, obsoleted: 26, message: "Use updateProperties directly")
+-  private func startObservingProperties() {
+-    withObservationTracking {
+-      updateObservedProperties()
+-    } onChange: { [weak self] in
+-      DispatchQueue.main.async {
+-        MainActor.assumeIsolated {
+-          self?.startObservingProperties()
+-        }
+-      }
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #unavailable(iOS 17.0),
++      previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory
++    {
++      updateForPreferredContentSize()
+     }
+   }
+ 
++  private func updateForPreferredContentSize() {
++    helper?.updateForTraitCollection(
++      traitCollection,
++      browserColors: privateBrowsingManager.browserColors,
++      isBottomToolbar: true
++    )
++  }
++
+   private func setupAccessibility() {
+     backButton.accessibilityIdentifier = "TabToolbar.backButton"
+     forwardButton.accessibilityIdentifier = "TabToolbar.forwardButton"
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BrowserToolbarState.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BrowserToolbarState.swift
+index 935aae0a..84d07996 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BrowserToolbarState.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BrowserToolbarState.swift
+@@ -8,7 +8,6 @@ import BraveShared
+ import Combine
+ import Data
+ import Foundation
+-import Observation
+ import Shared
+ import Web
+ 
+@@ -20,11 +19,10 @@ import Web
+ ///
+ /// This state exists to update toolbar UI only. Browser logic must query the underlying source
+ /// (e.g. the selected tab or its tab helpers) rather than reading it from here.
+-@Observable
+ @MainActor
+-final class BrowserToolbarState {
+-  @ObservationIgnored private let tabManager: TabManager
+-  @ObservationIgnored private weak var observedTab: (any TabState)?
++final class BrowserToolbarState: ObservableObject {
++  private let tabManager: TabManager
++  private weak var observedTab: (any TabState)?
+ 
+   init(tabManager: TabManager) {
+     self.tabManager = tabManager
+@@ -56,19 +54,19 @@ final class BrowserToolbarState {
+   ///
+   /// This isn't actually used directly by toolbar UI, and instead `displayedURL` is exposed, but
+   /// we still need a observation tracked version that the read-only var derives from
+-  private var visibleURL: URL?
++  @Published private var visibleURL: URL?
+   /// The security state of the selected tab
+-  private(set) var secureContentState: SecureContentState = .unknown
++  @Published private(set) var secureContentState: SecureContentState = .unknown
+   /// Whether or not the tab is loading
+-  private(set) var isLoading: Bool = false
++  @Published private(set) var isLoading: Bool = false
+   /// The page load progress to display, or `nil` if the progress bar should be hidden
+-  private(set) var loadingProgress: Float?
++  @Published private(set) var loadingProgress: Float?
+   /// Whether or not the selected tab can navigate backwards
+-  private(set) var canGoBack: Bool = false
++  @Published private(set) var canGoBack: Bool = false
+   /// Whether or not the selected tab can navigate forwards
+-  private(set) var canGoForward: Bool = false
++  @Published private(set) var canGoForward: Bool = false
+   /// The number of tabs open in the current browsing mode
+-  private(set) var tabCount: Int = 0
++  @Published private(set) var tabCount: Int = 0
+ 
+   /// Whether or not the selected tab is displaying a web page
+   var isWebPage: Bool {
+@@ -89,15 +87,15 @@ final class BrowserToolbarState {
+ 
+   /// Whether or not the selected tab is presenting an HTTP authentication prompt for an origin
+   /// other than the one currently visible
+-  var isDisplayingCrossOriginBasicAuthPrompt: Bool = false
++  @Published var isDisplayingCrossOriginBasicAuthPrompt: Bool = false
+   /// The state of the playlist button in the location bar
+-  var playlistButtonState: PlaylistURLBarButton.State = .none
++  @Published var playlistButtonState: PlaylistURLBarButton.State = .none
+   /// The translation state of the displayed page
+-  var translationState: TranslationState = .unavailable
++  @Published var translationState: TranslationState = .unavailable
+   /// The state of the wallet button in the location bar
+-  var walletButtonState: WalletURLBarButton.ButtonState = .inactive
++  @Published var walletButtonState: WalletURLBarButton.ButtonState = .inactive
+   /// The reader mode state of the selected tab
+-  var readerModeState: ReaderModeState = .unavailable
++  @Published var readerModeState: ReaderModeState = .unavailable
+ 
+   // MARK: - Tab Menu State
+ 
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UIView+TopBarContentInsets.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UIView+TopBarContentInsets.swift
+index 61211732..0af8992c 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UIView+TopBarContentInsets.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UIView+TopBarContentInsets.swift
+@@ -15,6 +15,7 @@ extension UIView {
+   /// computed while the view is moved away from its resting position (such as while collapsing a
+   /// toolbar), as that would alter its safe area and layout region insets.
+   var topBarContentInsets: NSDirectionalEdgeInsets {
++    #if compiler(>=6.4)
+     if #available(iOS 27.1, *) {
+       // The bar region places bars beside corner intrusions that the safe area spans the entire top
+       // edge for (such as the status bar on an unfolded iPhone Duo), but also always reserves space
+@@ -27,6 +28,7 @@ extension UIView {
+         return .init(top: bar.top, leading: bar.leading, bottom: 0, trailing: bar.trailing)
+       }
+     }
++    #endif
+     let safeArea: NSDirectionalEdgeInsets
+     if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+       safeArea = directionalEdgeInsets(for: .safeArea(cornerAdaptation: .horizontal))
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/CollapsedURLBarView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/CollapsedURLBarView.swift
+index c4461eff..2bc5849d 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/CollapsedURLBarView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/CollapsedURLBarView.swift
+@@ -5,6 +5,7 @@
+ 
+ import BraveCore
+ import BraveStrings
++import Combine
+ import Foundation
+ import Shared
+ import SnapKit
+@@ -139,6 +140,7 @@ class CollapsedURLBarView: UIView {
+   private var topConstraint: Constraint?
+   private var bottomConstraint: Constraint?
+   private let toolbarState: BrowserToolbarState
++  private var toolbarSubscription: AnyCancellable?
+ 
+   init(toolbarState: BrowserToolbarState) {
+     self.toolbarState = toolbarState
+@@ -166,13 +168,16 @@ class CollapsedURLBarView: UIView {
+ 
+     updateForTraitCollectionAndBrowserColors()
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+-      self.updateForTraitCollectionAndBrowserColors()
++    if #available(iOS 17.0, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.updateForTraitCollectionAndBrowserColors()
++      }
+     }
+ 
+-    if #unavailable(iOS 26) {
+-      startObservingProperties()
+-    }
++    updateObservedProperties()
++    toolbarSubscription = toolbarState.objectWillChange
++      .debounce(for: .zero, scheduler: DispatchQueue.main)
++      .sink { [weak self] in self?.updateObservedProperties() }
+   }
+ 
+   @available(iOS 26.0, *)
+@@ -190,16 +195,12 @@ class CollapsedURLBarView: UIView {
+     }
+   }
+ 
+-  @available(iOS, introduced: 18, obsoleted: 26, message: "Use updateProperties directly")
+-  private func startObservingProperties() {
+-    withObservationTracking {
+-      updateObservedProperties()
+-    } onChange: { [weak self] in
+-      DispatchQueue.main.async {
+-        MainActor.assumeIsolated {
+-          self?.startObservingProperties()
+-        }
+-      }
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #unavailable(iOS 17.0),
++      previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory
++    {
++      updateForTraitCollectionAndBrowserColors()
+     }
+   }
+ 
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TopToolbarView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TopToolbarView.swift
+index 8ebc27a0..1da67f54 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TopToolbarView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TopToolbarView.swift
+@@ -373,18 +373,16 @@ class TopToolbarView: UIView, ToolbarProtocol {
+     updateColors()
+     configureToolbarMenus(state: toolbarState)
+ 
+-    if #unavailable(iOS 26) {
+-      startObservingProperties()
+-    }
++    updateObservedProperties()
++    toolbarState.objectWillChange
++      .debounce(for: .zero, scheduler: DispatchQueue.main)
++      .sink { [weak self] in self?.updateObservedProperties() }
++      .store(in: &cancellables)
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+-      self.helper?.updateForTraitCollection(
+-        self.traitCollection,
+-        browserColors: self.privateBrowsingManager.browserColors,
+-        isBottomToolbar: false,
+-        additionalButtons: [self.shortcutButton]
+-      )
+-      self.updateForTraitCollection()
++    if #available(iOS 17.0, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.updateForPreferredContentSize()
++      }
+     }
+   }
+ 
+@@ -522,19 +520,25 @@ class TopToolbarView: UIView, ToolbarProtocol {
+     updateURLBarButtonsVisibility()
+   }
+ 
+-  @available(iOS, introduced: 18, obsoleted: 26, message: "Use updateProperties directly")
+-  private func startObservingProperties() {
+-    withObservationTracking {
+-      updateObservedProperties()
+-    } onChange: { [weak self] in
+-      DispatchQueue.main.async {
+-        MainActor.assumeIsolated {
+-          self?.startObservingProperties()
+-        }
+-      }
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #unavailable(iOS 17.0),
++      previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory
++    {
++      updateForPreferredContentSize()
+     }
+   }
+ 
++  private func updateForPreferredContentSize() {
++    helper?.updateForTraitCollection(
++      traitCollection,
++      browserColors: privateBrowsingManager.browserColors,
++      isBottomToolbar: false,
++      additionalButtons: [shortcutButton]
++    )
++    updateForTraitCollection()
++  }
++
+   private func updateProgressBar(_ progress: Float) {
+     locationView.progressBar.alpha = 1
+     locationView.progressBar.isHidden = false
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/TopSitesViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/TopSitesViewController.swift
+index f1d40d97..731dd369 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/TopSitesViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/TopSitesViewController.swift
+@@ -7,7 +7,6 @@ import BraveUI
+ import Combine
+ import CoreData
+ import Data
+-import Observation
+ import Preferences
+ import Shared
+ import UIKit
+@@ -149,6 +148,7 @@ class TopSitesViewController: UIViewController {
+ 
+   // Tiles Source
+   let tileSource: TopSitesTileSource
++  private var tileSubscription: AnyCancellable?
+   /// The tiles the collection view is currently showing. Kept separate from the source so that the
+   /// snapshot and the items it describes can't disagree while a reload is pending.
+   private(set) var tiles: [TopSiteTile] = []
+@@ -810,13 +810,13 @@ extension TopSitesViewController: NSFetchedResultsControllerDelegate {
+ 
+ extension TopSitesViewController {
+   func updateTiles() {
+-    tiles = withObservationTracking {
+-      tileSource.tiles
+-    } onChange: { [weak self] in
+-      DispatchQueue.main.async {
+-        self?.updateTiles()
++    tiles = tileSource.tiles
++    tileSubscription = tileSource.$tiles
++      .dropFirst()
++      .debounce(for: .zero, scheduler: DispatchQueue.main)
++      .sink { [weak self] tiles in
++        self?.tiles = tiles
+         self?.updateUIWithSnapshot(animated: true)
+       }
+-    }
+   }
+ }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Passcode/WindowProtection.swift b/ios/brave-ios/Sources/Brave/Frontend/Passcode/WindowProtection.swift
+index c2518250..29494864 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Passcode/WindowProtection.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Passcode/WindowProtection.swift
+@@ -20,10 +20,9 @@ public enum AuthViewType {
+ 
+ public class WindowProtection {
+ 
+-  @Observable
+-  fileprivate class ViewModel {
+-    var isCancellable: Bool
+-    var isUnlockButtonHidden: Bool
++  fileprivate class ViewModel: ObservableObject {
++    @Published var isCancellable: Bool
++    @Published var isUnlockButtonHidden: Bool
+ 
+     var onUnlock: (() -> Void)?
+     var onCancel: (() -> Void)?
+@@ -35,7 +34,7 @@ public class WindowProtection {
+   }
+ 
+   fileprivate struct LockedView: View {
+-    var viewModel: ViewModel
++    @ObservedObject var viewModel: ViewModel
+ 
+     var body: some View {
+       VStack(spacing: 48) {
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/Debug/RewardsInternals/QA/RewardsDebugSettingsViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/Debug/RewardsInternals/QA/RewardsDebugSettingsViewController.swift
+index 7117ce7e..e2d30f30 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Settings/Debug/RewardsInternals/QA/RewardsDebugSettingsViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Settings/Debug/RewardsInternals/QA/RewardsDebugSettingsViewController.swift
+@@ -65,7 +65,7 @@ struct RewardsDebugSettingsView: View {
+     }
+     .navigationTitle("Rewards QA Settings")
+     .navigationBarTitleDisplayMode(.inline)
+-    .onChange(of: environmentOverride.value, initial: false) {
++    .onChange(of: environmentOverride.value) { _ in
+       Task {
+         await self.rewards.reset()
+         isResetRewardsAlertVisible = true
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/Display/MediaSettingsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/Display/MediaSettingsView.swift
+index 7c457c68..71e60b01 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Settings/Display/MediaSettingsView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Settings/Display/MediaSettingsView.swift
+@@ -10,7 +10,7 @@ import Preferences
+ import SwiftUI
+ 
+ struct MediaSettingsView: View {
+-  @Bindable var enableBackgroundAudio: PrefBackedBoolean
++  @ObservedObject var enableBackgroundAudio: PrefBackedBoolean
+   @ObservedObject var keepYouTubeInBrave = Preferences.General.keepYouTubeInBrave
+   @ObservedObject var filterListStorage = FilterListStorage.shared
+ 
+@@ -89,25 +89,25 @@ struct MediaSettingsView: View {
+         for: AdblockFilterListCatalogEntry.youtubeShortsComponentID
+       )
+     }
+-    .onChange(of: youtubeRecommendationsBlocking) { _, newValue in
++    .onChange(of: youtubeRecommendationsBlocking) { newValue in
+       FilterListStorage.shared.ensureFilterList(
+         for: AdblockFilterListCatalogEntry.youtubeMobileRecommendationsComponentID,
+         isEnabled: newValue
+       )
+     }
+-    .onChange(of: youtubeDistractingElementsBlocking) { _, newValue in
++    .onChange(of: youtubeDistractingElementsBlocking) { newValue in
+       FilterListStorage.shared.ensureFilterList(
+         for: AdblockFilterListCatalogEntry.youtubeDistractingElementsComponentID,
+         isEnabled: newValue
+       )
+     }
+-    .onChange(of: youtubeShortsBlocking) { _, newValue in
++    .onChange(of: youtubeShortsBlocking) { newValue in
+       FilterListStorage.shared.ensureFilterList(
+         for: AdblockFilterListCatalogEntry.youtubeShortsComponentID,
+         isEnabled: newValue
+       )
+     }
+-    .onChange(of: filterListStorage.filterLists) { _, newValue in
++    .onChange(of: filterListStorage.filterLists) { newValue in
+       for filterList in newValue {
+         switch filterList.entry.componentId {
+         case AdblockFilterListCatalogEntry.youtubeDistractingElementsComponentID:
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/Display/NewTabPageSettingsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/Display/NewTabPageSettingsView.swift
+index edee11a5..949c16d4 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Settings/Display/NewTabPageSettingsView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Settings/Display/NewTabPageSettingsView.swift
+@@ -17,7 +17,7 @@ struct NewTabPageSettingsView: View {
+   @ObservedObject private var showNewTabPrivacyHub = Preferences.NewTabPage.showNewTabPrivacyHub
+   @ObservedObject private var topSitesModeSelection = Preferences.NewTabPage.topSitesMode
+ 
+-  @Bindable private var isSponsoredAdsEnabled: PrefBackedBoolean
++  @ObservedObject private var isSponsoredAdsEnabled: PrefBackedBoolean
+ 
+   init(
+     isSponsoredBackgroundsSupported: Bool,
+@@ -103,7 +103,7 @@ struct NewTabPageSettingsView: View {
+           }
+           .pickerStyle(.inline)
+           .labelsHidden()
+-          .onChange(of: isSponsoredAdsEnabled, initial: false) {
++          .onChange(of: isSponsoredAdsEnabled) { _ in
+             dismiss()
+           }
+         } header: {
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/Features/ShieldsPrivacy/FilterLists/FilterListAddURLView.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/Features/ShieldsPrivacy/FilterLists/FilterListAddURLView.swift
+index 1d8c27b9..98c4d783 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Settings/Features/ShieldsPrivacy/FilterLists/FilterListAddURLView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Settings/Features/ShieldsPrivacy/FilterLists/FilterListAddURLView.swift
+@@ -18,7 +18,7 @@ struct FilterListAddURLView: View {
+ 
+   private var textField: some View {
+     TextField(Strings.Shields.filterListsEnterFilterListURL, text: $newURLInput)
+-      .onChange(of: newURLInput) { _, newValue in
++      .onChange(of: newURLInput) { newValue in
+         errorMessage = nil
+       }
+       .keyboardType(.URL)
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/Features/ShortcutButtonPickerView.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/Features/ShortcutButtonPickerView.swift
+index a523e576..c6ed2ad6 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Settings/Features/ShortcutButtonPickerView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Settings/Features/ShortcutButtonPickerView.swift
+@@ -37,7 +37,7 @@ struct ShortcutButtonPickerView: View {
+       .pickerStyle(.inline)
+     }
+     .tint(Color(braveSystemName: .iconInteractive))
+-    .onChange(of: selectedShortcut.value) { _, newValue in
++    .onChange(of: selectedShortcut.value) { newValue in
+       dismiss()
+     }
+     .navigationTitle(Strings.ShortcutButton.shortcutButtonTitle)
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/CustomSearchEngineForm.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/CustomSearchEngineForm.swift
+index 56240cb1..c9d285ec 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/CustomSearchEngineForm.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/CustomSearchEngineForm.swift
+@@ -54,7 +54,7 @@ struct CustomSearchEngineForm: View {
+   private static let searchTermsPlaceholder = "%s"
+   private static let searchTermsTemplate = "{searchTerms}"
+ 
+-  var viewModel: SearchSettingsViewModel
++  @ObservedObject var viewModel: SearchSettingsViewModel
+   var mode: Mode
+ 
+   @Environment(\.dismiss) private var dismiss
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/SearchSettingsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/SearchSettingsView.swift
+index 7adb4b29..9186bcb3 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/SearchSettingsView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/SearchSettingsView.swift
+@@ -6,6 +6,7 @@
+ import BraveCore
+ import BraveShared
+ import BraveUI
++import Combine
+ import Favicon
+ import Preferences
+ import Strings
+@@ -26,21 +27,18 @@ struct SearchEngine: Identifiable, Hashable {
+ }
+ 
+ @MainActor
+-@Observable
+-class SearchSettingsViewModel {
++class SearchSettingsViewModel: ObservableObject {
+   private let templateURLService: any TemplateURLService
+-  @ObservationIgnored
+   private var observer: TemplateURLServiceStateObserver?
+-  @ObservationIgnored
+   private var observation: (any TemplateURLServiceScopedObservation)?
+ 
+   /// All search engines which can be chosen as the default search engine
+-  private(set) var searchEngines: [SearchEngine] = []
++  @Published private(set) var searchEngines: [SearchEngine] = []
+   /// User added search engines
+-  private(set) var customSearchEngines: [SearchEngine] = []
++  @Published private(set) var customSearchEngines: [SearchEngine] = []
+ 
+-  private var storedDefaultSearchEngineID: SearchEngine.ID?
+-  private var storedDefaultPrivateSearchEngineID: SearchEngine.ID?
++  @Published private var storedDefaultSearchEngineID: SearchEngine.ID?
++  @Published private var storedDefaultPrivateSearchEngineID: SearchEngine.ID?
+ 
+   var defaultSearchEngineID: SearchEngine.ID? {
+     get { storedDefaultSearchEngineID }
+@@ -174,7 +172,7 @@ private class TemplateURLServiceStateObserver: NSObject, TemplateURLServiceObser
+ }
+ 
+ struct SearchSettingsView: View {
+-  @Bindable var viewModel: SearchSettingsViewModel
++  @ObservedObject var viewModel: SearchSettingsViewModel
+   /// Opens the quick search engines settings
+   var openQuickSearchEngines: () -> Void
+ 
+@@ -209,12 +207,12 @@ struct SearchSettingsView: View {
+         }
+         .foregroundStyle(Color(braveSystemName: .textPrimary))
+         Toggle(Strings.searchSettingSuggestionCellTitle, isOn: $showSearchSuggestions.value)
+-          .onChange(of: showSearchSuggestions.value) {
++          .onChange(of: showSearchSuggestions.value) { _ in
+             // Setting the value in settings dismisses any opt-in.
+             Preferences.Search.shouldShowSuggestionsOptIn.value = false
+           }
+         Toggle(Strings.searchSettingRecentSearchesCellTitle, isOn: $showRecentSearches.value)
+-          .onChange(of: showRecentSearches.value) {
++          .onChange(of: showRecentSearches.value) { _ in
+             // Setting the value in settings dismisses any opt-in.
+             Preferences.Search.shouldShowRecentSearchesOptIn.value = false
+           }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/Tabs/PrivateTabsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/Tabs/PrivateTabsView.swift
+index 30f98302..732918ab 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Settings/Tabs/PrivateTabsView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Settings/Tabs/PrivateTabsView.swift
+@@ -75,7 +75,7 @@ struct PrivateTabsView: View {
+             }
+           }
+           .tint(Color(braveSystemName: .primitivePrimary40))
+-          .onChange(of: persistentPrivateBrowsing.value) { _, newValue in
++          .onChange(of: persistentPrivateBrowsing.value) { newValue in
+             if newValue {
+               tabManager?.saveAllTabs()
+             } else {
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Shields/LegacyShieldsPanelView.swift b/ios/brave-ios/Sources/Brave/Frontend/Shields/LegacyShieldsPanelView.swift
+index d389bb48..955ed607 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Shields/LegacyShieldsPanelView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Shields/LegacyShieldsPanelView.swift
+@@ -104,7 +104,7 @@ struct LegacyShieldsPanelView: View {
+           height: ShieldsSwitch.size.height,
+           alignment: .center
+         ).padding(.top, 8)
+-        .onChange(of: viewModel.shieldsEnabled) { _, newValue in
++        .onChange(of: viewModel.shieldsEnabled) { newValue in
+           actionCallback(.changedShieldSettings)
+         }
+ 
+@@ -217,7 +217,7 @@ struct LegacyShieldsPanelView: View {
+         .tint(Color(braveSystemName: .textSecondary))
+         .buttonStyle(.plain)
+         .padding(.horizontal, -10)
+-        .onChange(of: viewModel.blockAdsAndTrackingLevel) { _, newValue in
++        .onChange(of: viewModel.blockAdsAndTrackingLevel) { newValue in
+           actionCallback(.changedShieldSettings)
+         }
+       }
+diff --git a/ios/brave-ios/Sources/Brave/Helpers/DefaultBrowserHelper.swift b/ios/brave-ios/Sources/Brave/Helpers/DefaultBrowserHelper.swift
+index d5ddabd0..6e3826fc 100644
+--- a/ios/brave-ios/Sources/Brave/Helpers/DefaultBrowserHelper.swift
++++ b/ios/brave-ios/Sources/Brave/Helpers/DefaultBrowserHelper.swift
+@@ -7,7 +7,6 @@ import Foundation
+ import Preferences
+ import UIKit
+ 
+-@Observable
+ class DefaultBrowserHelper {
+ 
+   enum Status {
+@@ -19,10 +18,8 @@ class DefaultBrowserHelper {
+ 
+   private(set) var status: Status = .unknown
+ 
+-  @ObservationIgnored
+   private let isDefaultAppChecker: IsDefaultAppChecker
+ 
+-  @ObservationIgnored
+   var now: () -> Date = { .now }
+ 
+   init(
+diff --git a/ios/brave-ios/Sources/BraveNews/Customize/NewsSettingsView.swift b/ios/brave-ios/Sources/BraveNews/Customize/NewsSettingsView.swift
+index 329bc792..9d3b69cc 100644
+--- a/ios/brave-ios/Sources/BraveNews/Customize/NewsSettingsView.swift
++++ b/ios/brave-ios/Sources/BraveNews/Customize/NewsSettingsView.swift
+@@ -218,10 +218,10 @@ public struct NewsSettingsView: View {
+     .animation(.default, value: searchDelegate.isEditing)
+     .navigationTitle(Strings.BraveNews.braveNews)
+     .navigationBarTitleDisplayMode(.inline)
+-    .onChange(of: searchDelegate.query) { _, query in
++    .onChange(of: searchDelegate.query) { query in
+       searchResults = dataSource.search(query: query)
+     }
+-    .onChange(of: dataSource.rssFeedLocations) { _, _ in
++    .onChange(of: dataSource.rssFeedLocations) { _ in
+       withAnimation {
+         searchResults = dataSource.search(query: searchDelegate.query)
+       }
+diff --git a/ios/brave-ios/Sources/BraveNews/Settings/BraveNewsDebugSettingsView.swift b/ios/brave-ios/Sources/BraveNews/Settings/BraveNewsDebugSettingsView.swift
+index 9c81a886..9925d9b5 100644
+--- a/ios/brave-ios/Sources/BraveNews/Settings/BraveNewsDebugSettingsView.swift
++++ b/ios/brave-ios/Sources/BraveNews/Settings/BraveNewsDebugSettingsView.swift
+@@ -205,10 +205,10 @@ public struct BraveNewsDebugSettingsView: View {
+         }
+       }
+     }
+-    .onChange(of: environment) { _, _ in
++    .onChange(of: environment) { _ in
+       feedDataSource.environment = environment
+     }
+-    .onChange(of: localeOverride) { _, locale in
++    .onChange(of: localeOverride) { locale in
+       Preferences.BraveNews.selectedLocale.value = locale
+       feedDataSource.selectedLocale = locale
+     }
+diff --git a/ios/brave-ios/Sources/BraveShared/Reachability.swift b/ios/brave-ios/Sources/BraveShared/Reachability.swift
+index c682703a..441143a1 100644
+--- a/ios/brave-ios/Sources/BraveShared/Reachability.swift
++++ b/ios/brave-ios/Sources/BraveShared/Reachability.swift
+@@ -3,6 +3,7 @@
+ // License, v. 2.0. If a copy of the MPL was not distributed with this
+ // file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
++import Combine
+ import Foundation
+ import Network
+ import Preferences
+@@ -44,8 +45,7 @@ public enum ReachabilityType: CustomStringConvertible {
+   }
+ }
+ 
+-@Observable
+-public class Reachability {
++public class Reachability: ObservableObject {
+ 
+   public static let shared = Reachability()
+ 
+@@ -55,7 +55,7 @@ public class Reachability {
+     public var isExpensive: Bool
+   }
+ 
+-  public private(set) var status: Status
++  @Published public private(set) var status: Status
+ 
+   // MARK: - Private
+ 
+diff --git a/ios/brave-ios/Sources/BraveShields/BraveGlobalShieldStats.swift b/ios/brave-ios/Sources/BraveShields/BraveGlobalShieldStats.swift
+index f6b1a3cf..7c0c3803 100644
+--- a/ios/brave-ios/Sources/BraveShields/BraveGlobalShieldStats.swift
++++ b/ios/brave-ios/Sources/BraveShields/BraveGlobalShieldStats.swift
+@@ -2,45 +2,45 @@
+ // License, v. 2.0. If a copy of the MPL was not distributed with this
+ // file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
++import Combine
+ import Foundation
+ import Preferences
+ import Strings
+ 
+-@Observable
+-public class BraveGlobalShieldStats {
++public class BraveGlobalShieldStats: ObservableObject {
+   public static let shared = BraveGlobalShieldStats()
+ 
+-  public var adblock: Int = 0 {
++  @Published public var adblock: Int = 0 {
+     didSet {
+       Preferences.BlockStats.adsCount.value = adblock
+     }
+   }
+ 
+-  public var trackingProtection: Int = 0 {
++  @Published public var trackingProtection: Int = 0 {
+     didSet {
+       Preferences.BlockStats.trackersCount.value = trackingProtection
+     }
+   }
+ 
+-  public var scripts: Int = 0 {
++  @Published public var scripts: Int = 0 {
+     didSet {
+       Preferences.BlockStats.scriptsCount.value = scripts
+     }
+   }
+ 
+-  public var images: Int = 0 {
++  @Published public var images: Int = 0 {
+     didSet {
+       Preferences.BlockStats.imagesCount.value = images
+     }
+   }
+ 
+-  public var safeBrowsing: Int = 0 {
++  @Published public var safeBrowsing: Int = 0 {
+     didSet {
+       Preferences.BlockStats.phishingCount.value = safeBrowsing
+     }
+   }
+ 
+-  public var fpProtection: Int = 0 {
++  @Published public var fpProtection: Int = 0 {
+     didSet {
+       Preferences.BlockStats.fingerprintingCount.value = fpProtection
+     }
+diff --git a/ios/brave-ios/Sources/BraveShields/ShieldsPanelView.swift b/ios/brave-ios/Sources/BraveShields/ShieldsPanelView.swift
+index af98f489..ae93cc67 100644
+--- a/ios/brave-ios/Sources/BraveShields/ShieldsPanelView.swift
++++ b/ios/brave-ios/Sources/BraveShields/ShieldsPanelView.swift
+@@ -50,7 +50,7 @@ public struct ShieldsPanelView: View {
+             }
+           }
+           .listRowBackground(Color.clear)
+-          .onChange(of: viewModel.shieldsEnabled) { _, _ in
++          .onChange(of: viewModel.shieldsEnabled) { _ in
+             action(.changedShieldSettings)
+           }
+ 
+@@ -175,19 +175,19 @@ public struct ShieldsPanelView: View {
+     } label: {
+       Text(Strings.Shields.trackersAndAdsBlocking)
+     }
+-    .onChange(of: viewModel.blockAdsAndTrackingLevel) { _, _ in
++    .onChange(of: viewModel.blockAdsAndTrackingLevel) { _ in
+       action(.changedShieldSettings)
+     }
+ 
+     Toggle(Strings.Shields.blockScripts, isOn: $viewModel.blockScripts)
+       .tint(Color(braveSystemName: .primary40))
+-      .onChange(of: viewModel.blockScripts) { _, _ in
++      .onChange(of: viewModel.blockScripts) { _ in
+         action(.changedShieldSettings)
+       }
+ 
+     Toggle(Strings.Shields.fingerprintingProtection, isOn: $viewModel.fingerprintProtection)
+       .tint(Color(braveSystemName: .primary40))
+-      .onChange(of: viewModel.fingerprintProtection) { _, _ in
++      .onChange(of: viewModel.fingerprintProtection) { _ in
+         action(.changedShieldSettings)
+       }
+ 
+diff --git a/ios/brave-ios/Sources/BraveUI/SwiftUI/ToggleView.swift b/ios/brave-ios/Sources/BraveUI/SwiftUI/ToggleView.swift
+index af93721b..46f790ad 100644
+--- a/ios/brave-ios/Sources/BraveUI/SwiftUI/ToggleView.swift
++++ b/ios/brave-ios/Sources/BraveUI/SwiftUI/ToggleView.swift
+@@ -31,7 +31,7 @@ public struct ToggleView: View {
+       LabelView(title: title, subtitle: subtitle)
+     }
+     .tint(Color(braveSystemName: .primitivePrimary40))
+-    .onChange(of: toggle) { _, newValue in
++    .onChange(of: toggle) { newValue in
+       onChange?(newValue)
+     }
+   }
+diff --git a/ios/brave-ios/Sources/BraveVPN/Components/BuyVPN/Paywall/BraveVPNPaywallView.swift b/ios/brave-ios/Sources/BraveVPN/Components/BuyVPN/Paywall/BraveVPNPaywallView.swift
+index 7bce67c3..666cffcc 100644
+--- a/ios/brave-ios/Sources/BraveVPN/Components/BuyVPN/Paywall/BraveVPNPaywallView.swift
++++ b/ios/brave-ios/Sources/BraveVPN/Components/BuyVPN/Paywall/BraveVPNPaywallView.swift
+@@ -93,7 +93,7 @@ public struct BraveVPNPaywallView: View {
+         dismissButton: .default(Text(Strings.OKString))
+       )
+     }
+-    .onChange(of: iapObserverManager.paymentStatus) { _, status in
++    .onChange(of: iapObserverManager.paymentStatus) { status in
+       if case .failure(let error) = status {
+         resetTheRestoreTimerIfNecessary()
+ 
+diff --git a/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNContactFormViewController.swift b/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNContactFormViewController.swift
+index cbe36a3e..03963a69 100644
+--- a/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNContactFormViewController.swift
++++ b/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNContactFormViewController.swift
+@@ -85,7 +85,7 @@ struct VPNContactFormView: View {
+       }
+     }
+     .tint(Color(braveSystemName: .primary40))
+-    .onChange(of: issueType, initial: false) {
++    .onChange(of: issueType) { _ in
+       if issueType == nil { return }
+       if MFMailComposeViewController.canSendMail() {
+         isEmailPresented = true
+diff --git a/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNSettingsViewController.swift b/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNSettingsViewController.swift
+index f434b7f1..1a0ab593 100644
+--- a/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNSettingsViewController.swift
++++ b/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNSettingsViewController.swift
+@@ -7,6 +7,7 @@ import BraveCore
+ import BraveShared
+ import BraveStore
+ import BraveUI
++import Combine
+ import DesignSystem
+ import GuardianConnect
+ import OSLog
+@@ -16,8 +17,7 @@ import Static
+ import SwiftUI
+ import UIKit
+ 
+-@Observable
+-class VPNSettingsViewModel {
++class VPNSettingsViewModel: ObservableObject {
+   let store: BraveStoreSDK
+   private let skusService: (any SkusSkusService)?
+   private let calendar: Calendar
+@@ -25,20 +25,17 @@ class VPNSettingsViewModel {
+   private var vpnStatusDidChangeObservable: NSObjectProtocol?
+ 
+   var isVPNEnabled: Bool {
+-    get {
+-      access(keyPath: \.isVPNEnabled)
+-      return BraveVPN.isConnected || BraveVPN.isConnecting
+-    }
++    get { BraveVPN.isConnected || BraveVPN.isConnecting }
+     set {
+       if newValue {
+         BraveVPN.reconnect { [weak self] _ in
+           guard let self else { return }
+           self.updateSelectedServer()
+-          self.withMutation(keyPath: \.isVPNEnabled) {}
++          self.objectWillChange.send()
+         }
+       } else {
+         BraveVPN.disconnect { [weak self] _ in
+-          self?.withMutation(keyPath: \.isVPNEnabled) {}
++          self?.objectWillChange.send()
+         }
+       }
+     }
+@@ -63,9 +60,9 @@ class VPNSettingsViewModel {
+     )
+   }
+ 
+-  private(set) var isConfigurationResetting: Bool = false
++  @Published private(set) var isConfigurationResetting: Bool = false
+ 
+-  private(set) var selectedServer: ServerDetails?
++  @Published private(set) var selectedServer: ServerDetails?
+ 
+   struct ServerDetails {
+     var city: String
+@@ -80,7 +77,7 @@ class VPNSettingsViewModel {
+     var expirationDate: String
+   }
+ 
+-  var subscriptionDetails: SubscriptionDetails?
++  @Published var subscriptionDetails: SubscriptionDetails?
+ 
+   var isAppStoreReceiptAvailable: Bool {
+     store.vpnSubscriptionStatus?.state != nil
+@@ -208,8 +205,7 @@ class VPNSettingsViewModel {
+   }
+ 
+   private func vpnStatusDidChange() {
+-    withMutation(keyPath: \.isVPNEnabled) {}
+-    withMutation(keyPath: \.selectedTransportProtocol) {}
++    objectWillChange.send()
+   }
+ }
+ 
+@@ -229,7 +225,7 @@ struct SmartProxyBadge: View {
+ public struct VPNSettingsView: View {
+   @State private var isResetDialogPresented: Bool = false
+   @State private var resetConfigurationResult: ResetConfigurationResult?
+-  @Bindable var viewModel: VPNSettingsViewModel
++  @ObservedObject var viewModel: VPNSettingsViewModel
+ 
+   var openURL: (URL) -> Void
+ 
+@@ -398,7 +394,7 @@ public struct VPNSettingsView: View {
+   }
+ 
+   private struct SubscriptionSection: View {
+-    @Bindable var viewModel: VPNSettingsViewModel
++    @ObservedObject var viewModel: VPNSettingsViewModel
+ 
+     @Environment(\.openURL) private var openURL
+ 
+diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/Accounts/Add/AddAccountView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/Accounts/Add/AddAccountView.swift
+index 2d6dec7d..e37f6d5c 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Crypto/Accounts/Add/AddAccountView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Crypto/Accounts/Add/AddAccountView.swift
+@@ -275,7 +275,7 @@ struct AddAccountView: View {
+         }
+       }
+     }
+-    .onChange(of: selectedCoin) { _, coin in
++    .onChange(of: selectedCoin) { coin in
+       if coin == .fil || coin == .btc || coin == .zec {
+         accountNetwork = selectedCoinNetworks.first(where: { $0.coin == coin }) ?? .init()
+       }
+diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/CryptoView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/CryptoView.swift
+index 8703286c..6f110907 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Crypto/CryptoView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Crypto/CryptoView.swift
+@@ -240,7 +240,7 @@ public struct CryptoView: View {
+         appRatingRequestAction?()
+       })
+     )
+-    .onChange(of: visibleScreen) { oldValue, newValue in
++    .onChange(of: visibleScreen) { newValue in
+       guard newValue == .crypto else { return }
+       switch presentingContext {
+       case .panelUnlockOrSetup, .webUI(.unlock), .webUI(.onboarding):
+@@ -254,11 +254,10 @@ public struct CryptoView: View {
+         openWalletURLAction?(.webUI.wallet.home)
+       }
+     }
+-    .onChange(of: keyringStore.isWalletWebUIBackedUp) { oldValue, newValue in
++    .onChange(of: keyringStore.isWalletWebUIBackedUp) { newValue in
+       // back up wallet from wallet webui
+       if case .webUI(let action) = presentingContext,
+         action == .backup,
+-        !oldValue,
+         newValue
+       {
+         dismissAction()
+diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/CreateWalletView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/CreateWalletView.swift
+index 857cb4ff..c557a516 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/CreateWalletView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/CreateWalletView.swift
+@@ -222,10 +222,10 @@ struct CreateWalletView: View {
+         ).navigationBarBackButtonHidden()
+       }
+     )
+-    .onChange(of: password) { _, newValue in
++    .onChange(of: password) { newValue in
+       handleInputChange(newValue)
+     }
+-    .onChange(of: repeatedPassword) { _, newValue in
++    .onChange(of: repeatedPassword) { newValue in
+       handleInputChange(newValue)
+     }
+     .navigationBarBackButtonHidden(isShowingCreatingWallet)
+diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/RestoreWalletView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/RestoreWalletView.swift
+index 24f40365..775d8da2 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/RestoreWalletView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/RestoreWalletView.swift
+@@ -208,7 +208,7 @@ struct RestoreWalletView: View {
+       }
+     }
+     .padding()
+-    .onChange(of: recoveryWords) { oldValue, newValue in
++    .onChange(of: recoveryWords) { [oldValue = recoveryWords] newValue in
+       handleRecoveryWordsChanged(oldValue: oldValue, newValue: newValue)
+     }
+     .navigationBarBackButtonHidden(isShowingCreatingWallet)
+diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/VerifyRecoveryPhraseView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/VerifyRecoveryPhraseView.swift
+index 267528fd..9ecd8bb0 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/VerifyRecoveryPhraseView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/VerifyRecoveryPhraseView.swift
+@@ -157,7 +157,7 @@ struct VerifyRecoveryPhraseView: View {
+       )
+     )
+     .transparentNavigationBar(backButtonDisplayMode: .generic)
+-    .onChange(of: input) { _, newValue in
++    .onChange(of: input) { newValue in
+       if newValue.isEmpty {
+         isShowingError = false
+       }
+diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/TransactionConfirmations/TransactionConfirmationView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/TransactionConfirmations/TransactionConfirmationView.swift
+index 614ffb26..ab85e5ea 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Crypto/TransactionConfirmations/TransactionConfirmationView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Crypto/TransactionConfirmations/TransactionConfirmationView.swift
+@@ -115,7 +115,7 @@ struct TransactionConfirmationView: View {
+     .navigationBarTitleDisplayMode(.inline)
+     .foregroundColor(Color(braveSystemName: .textPrimary))
+     .background(Color(.systemGroupedBackground).edgesIgnoringSafeArea(.all))
+-    .onChange(of: confirmationStore.activeTransactionId) { _, newValue in
++    .onChange(of: confirmationStore.activeTransactionId) { newValue in
+       // we are looking for `activeTransactionId` value
+       // when the value is an empty string meaning there is no active transaction
+       // aka there is no remaining pending transations
+diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/TransactionConfirmations/TransactionStatusView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/TransactionConfirmations/TransactionStatusView.swift
+index 83465a0b..505f386a 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Crypto/TransactionConfirmations/TransactionStatusView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Crypto/TransactionConfirmations/TransactionStatusView.swift
+@@ -727,7 +727,7 @@ struct TransactionStatusView: View {
+         }
+       )
+     }
+-    .onChange(of: txStatusStore.activeTxStatus) { _, _ in
++    .onChange(of: txStatusStore.activeTxStatus) { _ in
+       if txStatusStore.activeTxStatus != .submitted {
+         isShowingSpeedUpBanner = false
+         speedUpTimer?.invalidate()
+@@ -741,7 +741,7 @@ struct TransactionStatusView: View {
+         dismissButton: .default(Text(Strings.OKString))
+       )
+     }
+-    .onChange(of: followUpActionError) { _, newValue in
++    .onChange(of: followUpActionError) { newValue in
+       if newValue == nil {
+         isShowingTxCancellationConfirmation = false
+       }
+diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/UnlockWalletView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/UnlockWalletView.swift
+index 4a32b48f..32510159 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Crypto/UnlockWalletView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Crypto/UnlockWalletView.swift
+@@ -124,7 +124,7 @@ struct UnlockWalletView: View {
+         .aspectRatio(contentMode: .fill)
+         .edgesIgnoringSafeArea(.all)
+     )
+-    .onChange(of: password) { _, _ in
++    .onChange(of: password) { _ in
+       unlockError = nil
+     }
+     .onAppear {
+diff --git a/ios/brave-ios/Sources/BraveWallet/Panels/WalletPanelView.swift b/ios/brave-ios/Sources/BraveWallet/Panels/WalletPanelView.swift
+index c8176ba8..2b5e4f77 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Panels/WalletPanelView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Panels/WalletPanelView.swift
+@@ -148,12 +148,12 @@ public struct WalletPanelContainerView: View {
+       }
+     }
+     .frame(idealWidth: 320, maxWidth: .infinity)
+-    .onChange(of: keyringStore.isWalletLocked) { _, newValue in
++    .onChange(of: keyringStore.isWalletLocked) { newValue in
+       guard keyringStore.isLoaded, newValue, !keyringStore.lockedManually else { return }
+       // Wallet was auto-locked with panel open
+       presentWalletWithContext?(.panelUnlockOrSetup)
+     }
+-    .onChange(of: keyringStore.isLoaded) { _, newValue in
++    .onChange(of: keyringStore.isLoaded) { newValue in
+       guard newValue else { return }  // KeyringStore loaded
+       handleKeyringStoreLoaded()
+     }
+@@ -600,7 +600,7 @@ struct WalletPanelView: View {
+       Color(.systemGroupedBackground)
+         .ignoresSafeArea()
+     )
+-    .onChange(of: cryptoStore.pendingRequest) { _, newValue in
++    .onChange(of: cryptoStore.pendingRequest) { newValue in
+       if newValue != nil {
+         // Slight delay to allow dismissal of unlock modal before presenting pending request modal.
+         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+@@ -608,10 +608,10 @@ struct WalletPanelView: View {
+         }
+       }
+     }
+-    .onChange(of: keyringStore.selectedAccount) { _, _ in
++    .onChange(of: keyringStore.selectedAccount) { _ in
+       isConnectHidden = isConnectButtonHidden()
+     }
+-    .onChange(of: tabDappStore.latestPendingPermissionRequest) { _, newValue in
++    .onChange(of: tabDappStore.latestPendingPermissionRequest) { newValue in
+       if let request = newValue, request.requestingOrigin == origin,
+         request.coinType == keyringStore.selectedAccount.coin
+       {
+diff --git a/ios/brave-ios/Sources/BrowserMenu/BrowserMenu.swift b/ios/brave-ios/Sources/BrowserMenu/BrowserMenu.swift
+index 50a2ee3b..78df5089 100644
+--- a/ios/brave-ios/Sources/BrowserMenu/BrowserMenu.swift
++++ b/ios/brave-ios/Sources/BrowserMenu/BrowserMenu.swift
+@@ -158,7 +158,7 @@ public struct BrowserMenu: View {
+           }
+       }
+     }
+-    .onChange(of: isAdditionalActionsVisible) { _, newValue in
++    .onChange(of: isAdditionalActionsVisible) { newValue in
+       if newValue {
+         onShowAllActions?()
+       }
+diff --git a/ios/brave-ios/Sources/DataImporter/Models/SafariDataImportModel.swift b/ios/brave-ios/Sources/DataImporter/Models/SafariDataImportModel.swift
+index c53ecda4..16e93c05 100644
+--- a/ios/brave-ios/Sources/DataImporter/Models/SafariDataImportModel.swift
++++ b/ios/brave-ios/Sources/DataImporter/Models/SafariDataImportModel.swift
+@@ -4,11 +4,11 @@
+ // You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import BraveCore
++import Combine
+ import Foundation
+ import Growth
+ 
+-@Observable
+-public class SafariDataImportModel: SafariDataImportClientDelegate {
++public class SafariDataImportModel: ObservableObject, SafariDataImportClientDelegate {
+   enum State {
+     case initial
+     case failure
+@@ -17,12 +17,10 @@ public class SafariDataImportModel: SafariDataImportClientDelegate {
+     case success
+   }
+ 
+-  var state: State = .initial
++  @Published var state: State = .initial
+ 
+-  @ObservationIgnored
+   private var importingFilePath: URL?
+ 
+-  @ObservationIgnored
+   private(set) var conflictedPasswordIDs: [NSNumber]?
+ 
+   private let coordinator: any SafariDataImporterCoordinator
+@@ -81,7 +79,6 @@ public class SafariDataImportModel: SafariDataImportClientDelegate {
+     case paymentCards
+   }
+ 
+-  @ObservationIgnored
+   private var readyTypes: Set<ImportType> = [] {
+     didSet {
+       if readyTypes.count == ImportType.allCases.count {
+@@ -95,7 +92,6 @@ public class SafariDataImportModel: SafariDataImportClientDelegate {
+     }
+   }
+ 
+-  @ObservationIgnored
+   private var importedTypes: Set<ImportType> = [] {
+     didSet {
+       if importedTypes.count == ImportType.allCases.count {
+diff --git a/ios/brave-ios/Sources/DataImporter/UI/DataImporterView.swift b/ios/brave-ios/Sources/DataImporter/UI/DataImporterView.swift
+index a1fb3c2a..4a9f2d4d 100644
+--- a/ios/brave-ios/Sources/DataImporter/UI/DataImporterView.swift
++++ b/ios/brave-ios/Sources/DataImporter/UI/DataImporterView.swift
+@@ -13,7 +13,7 @@ public struct DataImportView: View {
+   @State private var isPresentingFileImporter: Bool = false
+   @State private var isPresentingConflictResolution: Bool = false
+ 
+-  private var model: SafariDataImportModel
++  @ObservedObject private var model: SafariDataImportModel
+ 
+   private var openURL: (URL) -> Void
+   private var dismiss: () -> Void
+@@ -96,7 +96,7 @@ public struct DataImportView: View {
+     .onDisappear {
+       onDismiss()
+     }
+-    .onChange(of: model.state) { _, newValue in
++    .onChange(of: model.state) { newValue in
+       isPresentingConflictResolution = newValue == .passwordConflict
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingPlaylistView.swift b/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingPlaylistView.swift
+index 05ac7548..3e97af32 100644
+--- a/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingPlaylistView.swift
++++ b/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingPlaylistView.swift
+@@ -238,7 +238,7 @@ public struct OnboardingPlaylistView: View {
+         }
+       }
+     }
+-    .onChange(of: model.step) { _, newValue in
++    .onChange(of: model.step) { newValue in
+       DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+         accessibilityFocusStep = newValue.accessibilityStep
+       }
+diff --git a/ios/brave-ios/Sources/Onboarding/VPNNotifications/VPNChurnPromoView.swift b/ios/brave-ios/Sources/Onboarding/VPNNotifications/VPNChurnPromoView.swift
+index 97d48046..7c4c24d2 100644
+--- a/ios/brave-ios/Sources/Onboarding/VPNNotifications/VPNChurnPromoView.swift
++++ b/ios/brave-ios/Sources/Onboarding/VPNNotifications/VPNChurnPromoView.swift
+@@ -130,7 +130,7 @@ public struct VPNChurnPromoView: View {
+         GeometryReader { proxy in
+           Color.clear
+             .onAppear { height = proxy.size.height }
+-            .onChange(of: proxy.size.height) { _, newValue in
++            .onChange(of: proxy.size.height) { newValue in
+               height = newValue
+             }
+         }
+diff --git a/ios/brave-ios/Sources/Onboarding/WelcomeFocus/MetricsOptInOnboardingStep.swift b/ios/brave-ios/Sources/Onboarding/WelcomeFocus/MetricsOptInOnboardingStep.swift
+index 10166e8f..7765c231 100644
+--- a/ios/brave-ios/Sources/Onboarding/WelcomeFocus/MetricsOptInOnboardingStep.swift
++++ b/ios/brave-ios/Sources/Onboarding/WelcomeFocus/MetricsOptInOnboardingStep.swift
+@@ -4,6 +4,7 @@
+ // You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import BraveCore
++import Combine
+ import Growth
+ import Lottie
+ import Preferences
+@@ -12,7 +13,7 @@ import Strings
+ import SwiftUI
+ 
+ struct MetricsOptInGraphicsView: View {
+-  @Bindable var state: MetricsOptInOnboardingStep.State
++  @ObservedObject var state: MetricsOptInOnboardingStep.State
+ 
+   @Environment(\.onboardingEnvironment.localState) private var localState
+   @Environment(\.onboardingEnvironment.p3aUtils) private var p3aUtils
+@@ -88,9 +89,9 @@ struct MetricsOptInActionsView: View {
+ }
+ 
+ public struct MetricsOptInOnboardingStep: OnboardingStep {
+-  @Observable class State {
+-    var isCrashReportingEnabled: Bool = true
+-    var isP3AEnabled: Bool = true
++  class State: ObservableObject {
++    @Published var isCrashReportingEnabled: Bool = true
++    @Published var isP3AEnabled: Bool = true
+   }
+   public var id: String = "metrics-opt-in"
+   private var state: State = .init()
+diff --git a/ios/brave-ios/Sources/Origin/OriginPaywallView.swift b/ios/brave-ios/Sources/Origin/OriginPaywallView.swift
+index 861bed03..e47905c2 100644
+--- a/ios/brave-ios/Sources/Origin/OriginPaywallView.swift
++++ b/ios/brave-ios/Sources/Origin/OriginPaywallView.swift
+@@ -11,7 +11,7 @@ import StoreKit
+ import SwiftUI
+ 
+ public struct OriginPaywallView: View {
+-  @Bindable var viewModel: OriginPaywallViewModel
++  @ObservedObject var viewModel: OriginPaywallViewModel
+ 
+   @Environment(\.allowExternalPurchaseLinks) private var allowExternalPurchaseLinks
+   @Environment(\.dismiss) private var dismiss
+diff --git a/ios/brave-ios/Sources/Origin/OriginPaywallViewModel.swift b/ios/brave-ios/Sources/Origin/OriginPaywallViewModel.swift
+index 72844d8c..c102a42f 100644
+--- a/ios/brave-ios/Sources/Origin/OriginPaywallViewModel.swift
++++ b/ios/brave-ios/Sources/Origin/OriginPaywallViewModel.swift
+@@ -9,12 +9,11 @@ import Combine
+ import StoreKit
+ import SwiftUI
+ 
+-@Observable
+-public class OriginPaywallViewModel {
++public class OriginPaywallViewModel: ObservableObject {
+   private let store: BraveStoreSDK
+ 
+-  private(set) var isStoreOperationActive: Bool = false
+-  var isErrorPresented: Bool = false
++  @Published private(set) var isStoreOperationActive: Bool = false
++  @Published var isErrorPresented: Bool = false
+   private var cancellable: AnyCancellable?
+ 
+   public init(
+@@ -27,7 +26,7 @@ public class OriginPaywallViewModel {
+     }
+   }
+ 
+-  var product: Product?
++  @Published var product: Product?
+ 
+   func purchase() async -> Bool {
+     isStoreOperationActive = true
+diff --git a/ios/brave-ios/Sources/Origin/OriginSettingsView.swift b/ios/brave-ios/Sources/Origin/OriginSettingsView.swift
+index 13a23311..683196c3 100644
+--- a/ios/brave-ios/Sources/Origin/OriginSettingsView.swift
++++ b/ios/brave-ios/Sources/Origin/OriginSettingsView.swift
+@@ -10,7 +10,7 @@ import Strings
+ import SwiftUI
+ 
+ public struct OriginSettingsView: View {
+-  @Bindable private var viewModel: OriginSettingsViewModel
++  @ObservedObject private var viewModel: OriginSettingsViewModel
+   @Environment(\.openURL) private var openURL
+ 
+   public init(viewModel: OriginSettingsViewModel) {
+diff --git a/ios/brave-ios/Sources/Origin/OriginSettingsViewModel.swift b/ios/brave-ios/Sources/Origin/OriginSettingsViewModel.swift
+index 21df1690..2c350170 100644
+--- a/ios/brave-ios/Sources/Origin/OriginSettingsViewModel.swift
++++ b/ios/brave-ios/Sources/Origin/OriginSettingsViewModel.swift
+@@ -19,19 +19,17 @@ struct OriginPolicyBooleanValue {
+ 
+   static subscript(
+     _enclosingInstance instance: OriginSettingsViewModel,
+-    wrapped wrappedKeyPath: ReferenceWritableKeyPath<OriginSettingsViewModel, Bool>,
++    wrapped _: ReferenceWritableKeyPath<OriginSettingsViewModel, Bool>,
+     storage storageKeyPath: ReferenceWritableKeyPath<OriginSettingsViewModel, Self>
+   ) -> Bool {
+     get {
+-      instance.access(keyPath: wrappedKeyPath)
+       let key = instance[keyPath: storageKeyPath].key
+       return instance.service.getPolicyValue(key) as? Bool ?? false
+     }
+     set {
+       let key = instance[keyPath: storageKeyPath].key
+-      let result = instance.withMutation(keyPath: wrappedKeyPath) {
+-        instance.service.setPolicyValue(key, value: newValue)
+-      }
++      instance.objectWillChange.send()
++      let result = instance.service.setPolicyValue(key, value: newValue)
+       if result {
+         withAnimation(.toast) {
+           instance.isRestartToastVisible = true
+@@ -41,8 +39,7 @@ struct OriginPolicyBooleanValue {
+   }
+ }
+ 
+-@Observable
+-public class OriginSettingsViewModel {
++public class OriginSettingsViewModel: ObservableObject {
+   fileprivate let service: any BraveOriginService
+   private let storeSDK: BraveStoreSDK
+   private var productUpdateCancellable: AnyCancellable?
+@@ -64,45 +61,36 @@ public class OriginSettingsViewModel {
+       }
+   }
+ 
+-  var isRestartToastVisible: Bool = false
++  @Published var isRestartToastVisible: Bool = false
+ 
+-  @ObservationIgnored
+   @OriginPolicyBooleanValue(key: .rewardsDisabled)
+   var isRewardsDisabled: Bool
+ 
+-  @ObservationIgnored
+   @OriginPolicyBooleanValue(key: .aiChatEnabled)
+   var isAIChatEnabled: Bool
+ 
+-  @ObservationIgnored
+   @OriginPolicyBooleanValue(key: .newsDisabled)
+   var isNewsDisabled: Bool
+ 
+-  @ObservationIgnored
+   @OriginPolicyBooleanValue(key: .p3AEnabled)
+   var isP3AEnabled: Bool
+ 
+-  @ObservationIgnored
+   @OriginPolicyBooleanValue(key: .statsPingEnabled)
+   var isStatsPingEnabled: Bool
+ 
+-  @ObservationIgnored
+   @OriginPolicyBooleanValue(key: .talkDisabled)
+   var isTalkDisabled: Bool
+ 
+-  @ObservationIgnored
+   @OriginPolicyBooleanValue(key: .walletDisabled)
+   var isWalletDisabled: Bool
+ 
+-  @ObservationIgnored
+   @OriginPolicyBooleanValue(key: .vpnDisabled)
+   var isVPNDisabled: Bool
+ 
+-  @ObservationIgnored
+   @OriginPolicyBooleanValue(key: .playlistEnabled)
+   var isPlaylistEnabled: Bool
+ 
+-  private(set) var isPuchaseLinkable: Bool = false
++  @Published private(set) var isPuchaseLinkable: Bool = false
+ 
+   @MainActor
+   private func updatePurchaseStatus() async {
+diff --git a/ios/brave-ios/Sources/PlaylistUI/FolderEditActionsModifier.swift b/ios/brave-ios/Sources/PlaylistUI/FolderEditActionsModifier.swift
+index c5192235..18b13812 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/FolderEditActionsModifier.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/FolderEditActionsModifier.swift
+@@ -19,7 +19,7 @@ private struct FolderEditActionsModifier: ViewModifier {
+ 
+   func body(content: Content) -> some View {
+     content
+-      .onChange(of: isRenamePlaylistAlertPresented) { _, newValue in
++      .onChange(of: isRenamePlaylistAlertPresented) { newValue in
+         if newValue {
+           renameText = folder?.title ?? ""
+         } else {
+diff --git a/ios/brave-ios/Sources/PlaylistUI/MediaContentView.swift b/ios/brave-ios/Sources/PlaylistUI/MediaContentView.swift
+index 9e8818aa..76e2ac70 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/MediaContentView.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/MediaContentView.swift
+@@ -59,13 +59,13 @@ struct MediaContentView: View {
+         .ignoresSafeArea()
+         .allowsHitTesting(false)
+     }
+-    .onChange(of: isFullScreen) {
++    .onChange(of: isFullScreen) { _ in
+       handleFullScreenOrientationChanges(
+         isFullScreenModeChanging: true,
+         isOrientationChanging: false
+       )
+     }
+-    .onChange(of: interfaceOrientation) {
++    .onChange(of: interfaceOrientation) { _ in
+       handleFullScreenOrientationChanges(
+         isFullScreenModeChanging: false,
+         isOrientationChanging: true
+@@ -160,7 +160,7 @@ extension MediaContentView {
+         isScrubbing: $isScrubbing
+       )
+       .tint(Color(braveSystemName: .iconInteractive))
+-      .onChange(of: isScrubbing) { _, newValue in
++      .onChange(of: isScrubbing) { newValue in
+         if newValue {
+           resumePlayingAfterScrub = model.isPlaying
+           model.pause()
+diff --git a/ios/brave-ios/Sources/PlaylistUI/MediaScrubber.swift b/ios/brave-ios/Sources/PlaylistUI/MediaScrubber.swift
+index edb0dd3f..c243d406 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/MediaScrubber.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/MediaScrubber.swift
+@@ -145,7 +145,7 @@ struct MediaScrubber<Label: View>: View {
+       label
+     }
+     .coordinateSpace(name: "MediaScrubber")
+-    .onChange(of: isScrubbingState) { _, newValue in
++    .onChange(of: isScrubbingState) { newValue in
+       isScrubbing = newValue
+     }
+     .accessibilityRepresentation {
+diff --git a/ios/brave-ios/Sources/PlaylistUI/PlaybackControlButtonStyle.swift b/ios/brave-ios/Sources/PlaylistUI/PlaybackControlButtonStyle.swift
+index bdff95b7..675bfa80 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/PlaybackControlButtonStyle.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/PlaybackControlButtonStyle.swift
+@@ -96,7 +96,7 @@ struct PlaybackControlButtonStyle: ButtonStyle {
+       }
+       .scaleEffect(isPressed ? scale : 1.0)
+       .opacity(isPressed ? 0.95 : 1.0)
+-      .onChange(of: configuration.isPressed) { _, value in
++      .onChange(of: configuration.isPressed) { value in
+         // Makes it so the "pressed" state shows more of its animation if you tap and immediately
+         // lift your finger
+         if value {
+diff --git a/ios/brave-ios/Sources/PlaylistUI/PlayerGestureShortcutsView.swift b/ios/brave-ios/Sources/PlaylistUI/PlayerGestureShortcutsView.swift
+index 5f57e5bf..be104808 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/PlayerGestureShortcutsView.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/PlayerGestureShortcutsView.swift
+@@ -53,7 +53,7 @@ struct PlayerGestureShortcutsView: View {
+         .onTapGesture {
+           model.isPlaying.toggle()
+         }
+-        .onChange(of: seekDirectionNoticeVisible) { _, _ in
++        .onChange(of: seekDirectionNoticeVisible) { _ in
+           // Reset if the notice changes
+           seekIntervalPower = 0
+         }
+diff --git a/ios/brave-ios/Sources/PlaylistUI/PlayerView.swift b/ios/brave-ios/Sources/PlaylistUI/PlayerView.swift
+index 4661fae4..36f9794c 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/PlayerView.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/PlayerView.swift
+@@ -150,7 +150,7 @@ struct PlayerView: View {
+           }
+         }
+     }
+-    .onChange(of: isFullScreen) { _, newValue in
++    .onChange(of: isFullScreen) { newValue in
+       // Delay showing controls until the animation to present full screen is done, unfortunately
+       // there's no way of determining that in SwiftUI, so will just have to wait an arbitrary
+       // amount of time.
+@@ -161,7 +161,7 @@ struct PlayerView: View {
+         hideControlsAfterDelay()
+       }
+     }
+-    .onChange(of: isTouchingInlineControls) { _, newValue in
++    .onChange(of: isTouchingInlineControls) { newValue in
+       if !isControlsVisible {
+         return
+       }
+diff --git a/ios/brave-ios/Sources/PlaylistUI/PlaylistContentView.swift b/ios/brave-ios/Sources/PlaylistUI/PlaylistContentView.swift
+index 6981bcb7..6bdc9541 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/PlaylistContentView.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/PlaylistContentView.swift
+@@ -230,7 +230,7 @@ struct PlaylistContentView: View {
+       .environment(\.colorScheme, .dark)
+       .preferredColorScheme(.dark)
+     }
+-    .onChange(of: selectedItemID) { _, newValue in
++    .onChange(of: selectedItemID) { newValue in
+       if newValue == nil {
+         withAnimation(.snappy) {
+           selectedDetent = .anchor(.emptyPlaylistContent)
+@@ -240,7 +240,7 @@ struct PlaylistContentView: View {
+         return
+       }
+     }
+-    .onChange(of: Array(folders)) { _, newValue in
++    .onChange(of: Array(folders)) { newValue in
+       if !newValue.map(\.id).contains(selectedFolderID) {
+         // Reset the selected folder if the user deletes the folder they had selected
+         playerModel.selectedFolderID = PlaylistFolder.savedFolderUUID
+diff --git a/ios/brave-ios/Sources/PlaylistUI/PlaylistItemView.swift b/ios/brave-ios/Sources/PlaylistUI/PlaylistItemView.swift
+index c094850f..e647af8d 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/PlaylistItemView.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/PlaylistItemView.swift
+@@ -133,7 +133,7 @@ struct LeoPlayingSoundView: View {
+           randomizeBarHeights()
+         }
+       }
+-      .onChange(of: isAnimating) { _, newValue in
++      .onChange(of: isAnimating) { newValue in
+         if newValue {
+           randomizeBarHeights()
+         } else {
+diff --git a/ios/brave-ios/Sources/PlaylistUI/PlaylistSidebarList.swift b/ios/brave-ios/Sources/PlaylistUI/PlaylistSidebarList.swift
+index c2679690..d7ffff28 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/PlaylistSidebarList.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/PlaylistSidebarList.swift
+@@ -233,7 +233,7 @@ struct PlaylistSidebarListHeader: View {
+     .task {
+       await calculateTotalSizeOnDisk(for: selectedFolder)
+     }
+-    .onChange(of: selectedFolderItems.map(\.cachedData)) { _, _ in
++    .onChange(of: selectedFolderItems.map(\.cachedData)) { _ in
+       Task {
+         await calculateTotalSizeOnDisk(for: selectedFolder)
+       }
+diff --git a/ios/brave-ios/Sources/PlaylistUI/PlaylistSplitView.swift b/ios/brave-ios/Sources/PlaylistUI/PlaylistSplitView.swift
+index dc54e7bb..eba60a56 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/PlaylistSplitView.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/PlaylistSplitView.swift
+@@ -239,7 +239,7 @@ struct PlaylistSplitView<Sidebar: View, SidebarHeader: View, Content: View, Tool
+               .onAppear {
+                 maxDetentHeight = proxy.size.height
+               }
+-              .onChange(of: proxy.size.height) { _, newValue in
++              .onChange(of: proxy.size.height) { newValue in
+                 maxDetentHeight = newValue
+               }
+           }
+@@ -268,7 +268,7 @@ struct PlaylistSplitView<Sidebar: View, SidebarHeader: View, Content: View, Tool
+       if sidebarLayoutMode == .bottomSheet {
+         VStack(spacing: 0) {
+           sidebarContents
+-            .onChange(of: sidebarScrollViewDragState) { _, value in
++            .onChange(of: sidebarScrollViewDragState) { value in
+               switch value.state {
+               case .changed:
+                 handleBottomSheetDragGestureChanged(translation: value.translation)
+@@ -317,7 +317,7 @@ struct PlaylistSplitView<Sidebar: View, SidebarHeader: View, Content: View, Tool
+       detentAnchors.merge(with: value)
+       computeDetentHeights()
+     }
+-    .onChange(of: maxDetentHeight) { _, _ in
++    .onChange(of: maxDetentHeight) { _ in
+       computeDetentHeights()
+     }
+     // FIXME: Figure out what to do in AX sizes
+diff --git a/ios/brave-ios/Sources/PlaylistUI/SearchView.swift b/ios/brave-ios/Sources/PlaylistUI/SearchView.swift
+index 6279a3c0..5bad7170 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/SearchView.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/SearchView.swift
+@@ -126,7 +126,7 @@ struct SearchView: View {
+     .onAppear {
+       isSearchFocused = true
+     }
+-    .onChange(of: query) {
++    .onChange(of: query) { _ in
+       queryResults.nsPredicate = queryPredicate
+     }
+   }
+diff --git a/ios/brave-ios/Sources/PlaylistUI/SpringButtonStyle.swift b/ios/brave-ios/Sources/PlaylistUI/SpringButtonStyle.swift
+index f680f2f0..972ad305 100644
+--- a/ios/brave-ios/Sources/PlaylistUI/SpringButtonStyle.swift
++++ b/ios/brave-ios/Sources/PlaylistUI/SpringButtonStyle.swift
+@@ -33,7 +33,7 @@ public struct SpringButtonStyle: ButtonStyle {
+       .opacity(isPressed ? 0.95 : 1.0)
+       .contentShape(.hoverEffect, .rect(cornerRadius: 8, style: .continuous))
+       .hoverEffect()
+-      .onChange(of: configuration.isPressed) { _, value in
++      .onChange(of: configuration.isPressed) { value in
+         // Makes it so the "pressed" state shows more of its animation if you tap and immediately
+         // lift your finger
+         if value {
+diff --git a/ios/brave-ios/Sources/Preferences/PrefBackedBoolean.swift b/ios/brave-ios/Sources/Preferences/PrefBackedBoolean.swift
+index bb1ffcec..15e8bfcd 100644
+--- a/ios/brave-ios/Sources/Preferences/PrefBackedBoolean.swift
++++ b/ios/brave-ios/Sources/Preferences/PrefBackedBoolean.swift
+@@ -4,10 +4,11 @@
+ // You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
+ import BraveCore
++import Combine
+ 
+ /// An observable Chromium boolean pref
+-@Observable
+-public class PrefBackedBoolean {
++public class PrefBackedBoolean: ObservableObject {
++  public let objectWillChange = ObservableObjectPublisher()
+   let prefs: any PrefService
+   let key: String
+   let prefsChangeRegistrar: PrefChangeRegistrar
+@@ -20,20 +21,13 @@ public class PrefBackedBoolean {
+     prefsChangeRegistrar.addObserver(
+       forPath: key,
+       callback: { [weak self] _ in
+-        self?.withMutation(keyPath: \.value, {})
++        self?.objectWillChange.send()
+       }
+     )
+   }
+ 
+   public var value: Bool {
+-    get {
+-      access(keyPath: \.value)
+-      return prefs.boolean(forPath: key)
+-    }
+-    set {
+-      withMutation(keyPath: \.value) {
+-        prefs.set(newValue, forPath: key)
+-      }
+-    }
++    get { prefs.boolean(forPath: key) }
++    set { prefs.set(newValue, forPath: key) }
+   }
+ }
+diff --git a/ios/brave-ios/Sources/UserAgent/UserAgentOverrideView.swift b/ios/brave-ios/Sources/UserAgent/UserAgentOverrideView.swift
+index fa9bc355..3a5aa6a1 100644
+--- a/ios/brave-ios/Sources/UserAgent/UserAgentOverrideView.swift
++++ b/ios/brave-ios/Sources/UserAgent/UserAgentOverrideView.swift
+@@ -186,7 +186,7 @@ public struct UserAgentOverrideView: View {
+             TextEditor(text: $userAgent.value)
+               .focused($isTextEditorFocused)
+               .frame(height: 300)
+-              .onChange(of: userAgent.value) { _, userAgent in
++              .onChange(of: userAgent.value) { userAgent in
+                 // update the picker value if text changes
+                 self.userAgentOverride =
+                   UserAgentOverride.allCases.first(
