@@ -1,3 +1,32 @@
+diff --git a/ios/chrome/app/task_orchestrator.mm b/ios/chrome/app/task_orchestrator.mm
+index 7be1a44..3b43668 100644
+--- a/ios/chrome/app/task_orchestrator.mm
++++ b/ios/chrome/app/task_orchestrator.mm
+@@ -11,7 +11,6 @@
+ #import <string>
+ #import <string_view>
+ 
+-#import "base/apple/foundation_util.h"
+ #import "base/check.h"
+ #import "base/functional/bind.h"
+ #import "base/functional/callback.h"
+@@ -78,9 +77,13 @@ std::string GetSceneIdentifier(UIScene* scene) {
+ 
+ // Returns the active `SceneState` for `scene`.
+ SceneState* GetSceneStateForScene(UIScene* scene) {
+-  SceneDelegate* scene_delegate =
+-      base::apple::ObjCCast<SceneDelegate>(scene.delegate);
+-  return scene_delegate.sceneState;
++  // Brave supplies its own UIKit scene delegate and does not link Chrome's.
++  Class scene_delegate_class = NSClassFromString(@"SceneDelegate");
++  id<UISceneDelegate> delegate = scene.delegate;
++  if (!scene_delegate_class || ![delegate isKindOfClass:scene_delegate_class]) {
++    return nil;
++  }
++  return ((SceneDelegate*)delegate).sceneState;
+ }
+ 
+ }  // namespace
 diff --git a/ios/chrome/browser/ai_prototyping/ttc/model/audio/ttc_audio_session_controller.mm b/ios/chrome/browser/ai_prototyping/ttc/model/audio/ttc_audio_session_controller.mm
 index ceb0765..8153b77 100644
 --- a/ios/chrome/browser/ai_prototyping/ttc/model/audio/ttc_audio_session_controller.mm
