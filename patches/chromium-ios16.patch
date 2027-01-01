@@ -1,5 +1,5 @@
 diff --git a/ios/chrome/app/task_orchestrator.mm b/ios/chrome/app/task_orchestrator.mm
-index 7be1a44..3b43668 100644
+index 7be1a44..5f47b16 100644
 --- a/ios/chrome/app/task_orchestrator.mm
 +++ b/ios/chrome/app/task_orchestrator.mm
 @@ -11,7 +11,6 @@
@@ -10,13 +10,95 @@ index 7be1a44..3b43668 100644
  #import "base/check.h"
  #import "base/functional/bind.h"
  #import "base/functional/callback.h"
-@@ -78,9 +77,13 @@ std::string GetSceneIdentifier(UIScene* scene) {
+@@ -25,10 +24,10 @@
+ #import "ios/chrome/app/change_profile_commands.h"
+ #import "ios/chrome/app/change_profile_continuation.h"
+ #import "ios/chrome/app/profile/profile_state.h"
++#import "ios/chrome/app/task_request_utils.h"
+ #import "ios/chrome/app/task_scheduling_outcome.h"
+ #import "ios/chrome/browser/authentication/ui_bundled/change_profile/change_profile_authentication_continuation.h"
+ #import "ios/chrome/browser/google_one/shared/google_one_deep_link_util.h"
+-#import "ios/chrome/browser/shared/coordinator/scene/scene_delegate.h"
+ #import "ios/chrome/browser/shared/coordinator/scene/scene_state.h"
+ #import "ios/chrome/browser/shared/coordinator/scene/url_context.h"
+ #import "ios/chrome/browser/shared/model/application_context/application_context.h"
+@@ -76,13 +75,6 @@ std::string GetSceneIdentifier(UIScene* scene) {
+   return base::SysNSStringToUTF8(scene.session.persistentIdentifier);
+ }
  
- // Returns the active `SceneState` for `scene`.
- SceneState* GetSceneStateForScene(UIScene* scene) {
+-// Returns the active `SceneState` for `scene`.
+-SceneState* GetSceneStateForScene(UIScene* scene) {
 -  SceneDelegate* scene_delegate =
 -      base::apple::ObjCCast<SceneDelegate>(scene.delegate);
 -  return scene_delegate.sceneState;
+-}
+-
+ }  // namespace
+ 
+ @interface TaskOrchestrator () {
+diff --git a/ios/chrome/app/task_request.mm b/ios/chrome/app/task_request.mm
+index 599fec6..501d734 100644
+--- a/ios/chrome/app/task_request.mm
++++ b/ios/chrome/app/task_request.mm
+@@ -6,7 +6,6 @@
+ 
+ #import <UIKit/UIKit.h>
+ 
+-#import "base/apple/foundation_util.h"
+ #import "base/check.h"
+ #import "base/ios/block_types.h"
+ #import "base/notreached.h"
+@@ -15,7 +14,7 @@
+ #import "ios/chrome/app/task_request_shortcut_item.h"
+ #import "ios/chrome/app/task_request_url_context.h"
+ #import "ios/chrome/app/task_request_user_activity.h"
+-#import "ios/chrome/browser/shared/coordinator/scene/scene_delegate.h"
++#import "ios/chrome/app/task_request_utils.h"
+ #import "ios/chrome/browser/shared/coordinator/scene/scene_state.h"
+ #import "ios/chrome/browser/shared/public/features/features.h"
+ 
+@@ -138,10 +137,8 @@
+ #pragma mark - Protected
+ 
+ - (SceneState*)sceneState {
+-  SceneDelegate* sceneDelegate =
+-      base::apple::ObjCCast<SceneDelegate>(_scene.delegate);
+-  if (sceneDelegate.sceneState) {
+-    _sceneState = sceneDelegate.sceneState;
++  if (SceneState* scene_state = GetSceneStateForScene(_scene)) {
++    _sceneState = scene_state;
+   }
+   CHECK(_sceneState);
+   return _sceneState;
+diff --git a/ios/chrome/app/task_request_utils.h b/ios/chrome/app/task_request_utils.h
+index a5d4026..a4e108d 100644
+--- a/ios/chrome/app/task_request_utils.h
++++ b/ios/chrome/app/task_request_utils.h
+@@ -10,6 +10,12 @@
+ class GURL;
+ class ProfileIOS;
+ 
++@class SceneState;
++@class UIScene;
++
++// Returns the current Chrome scene state when the scene has a Chrome delegate.
++SceneState* GetSceneStateForScene(UIScene* scene);
++
+ // Returns the results URL of the default search provider of `profile` for
+ // `search_query`, or an empty URL if there is no valid default search provider.
+ GURL GenerateResultGURLFromSearchQuery(NSString* search_query,
+diff --git a/ios/chrome/app/task_request_utils.mm b/ios/chrome/app/task_request_utils.mm
+index 4211b7d..b428349 100644
+--- a/ios/chrome/app/task_request_utils.mm
++++ b/ios/chrome/app/task_request_utils.mm
+@@ -10,8 +10,19 @@
+ #import "components/search_engines/template_url.h"
+ #import "components/search_engines/template_url_service.h"
+ #import "ios/chrome/browser/search_engines/model/template_url_service_factory.h"
++#import "ios/chrome/browser/shared/coordinator/scene/scene_delegate.h"
+ #import "url/gurl.h"
+ 
++SceneState* GetSceneStateForScene(UIScene* scene) {
 +  // Brave supplies its own UIKit scene delegate and does not link Chrome's.
 +  Class scene_delegate_class = NSClassFromString(@"SceneDelegate");
 +  id<UISceneDelegate> delegate = scene.delegate;
@@ -24,9 +106,11 @@ index 7be1a44..3b43668 100644
 +    return nil;
 +  }
 +  return ((SceneDelegate*)delegate).sceneState;
- }
- 
- }  // namespace
++}
++
+ GURL GenerateResultGURLFromSearchQuery(NSString* search_query,
+                                        ProfileIOS* profile) {
+   TemplateURLService* template_url_service =
 diff --git a/ios/chrome/browser/ai_prototyping/ttc/model/audio/ttc_audio_session_controller.mm b/ios/chrome/browser/ai_prototyping/ttc/model/audio/ttc_audio_session_controller.mm
 index ceb0765..8153b77 100644
 --- a/ios/chrome/browser/ai_prototyping/ttc/model/audio/ttc_audio_session_controller.mm

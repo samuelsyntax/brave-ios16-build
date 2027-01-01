@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   device-build:
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 720
     steps:
       - uses: actions/checkout@v4
@@ -22,8 +22,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/brave-ios16-native-cache
-          key: brave-ios16-macos26-intel-ios-arm64-159-variant1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: brave-ios16-macos26-intel-ios-arm64-159-variant1-
+          key: brave-ios16-macos26-arm64-159-variant1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: brave-ios16-macos26-arm64-159-variant1-
       - name: Build and package the device app
         id: build
         env:
@@ -42,4 +42,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/brave-ios16-native-cache
-          key: brave-ios16-macos26-intel-ios-arm64-159-variant1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: brave-ios16-macos26-arm64-159-variant1-${{ github.run_id }}-${{ github.run_attempt }}
