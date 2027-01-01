@@ -280,6 +280,37 @@ index 83fcebe..ba0a1b7 100644
    if (textView == self.subtitleTextView) {
      NSURL* URL = textItem.link;
      if ([self.delegate respondsToSelector:@selector(didTapURLInDisclaimer:)]) {
+diff --git a/ios/chrome/browser/autofill/ui_bundled/bottom_sheet/virtual_card_enrollment_bottom_sheet_view_controller.mm b/ios/chrome/browser/autofill/ui_bundled/bottom_sheet/virtual_card_enrollment_bottom_sheet_view_controller.mm
+index 93ee98e..4be5ec0 100644
+--- a/ios/chrome/browser/autofill/ui_bundled/bottom_sheet/virtual_card_enrollment_bottom_sheet_view_controller.mm
++++ b/ios/chrome/browser/autofill/ui_bundled/bottom_sheet/virtual_card_enrollment_bottom_sheet_view_controller.mm
+@@ -282,9 +282,25 @@ CGFloat const kCreditCardCellHeight = 64;
+ 
+ #pragma mark - UITextViewDelegate
+ 
++- (BOOL)textView:(UITextView*)textView
++    shouldInteractWithURL:(NSURL*)URL
++                  inRange:(NSRange)characterRange
++              interaction:(UITextItemInteraction)interaction {
++  if (interaction == UITextItemInteractionInvokeDefaultAction) {
++    CrURL* destination = [[CrURL alloc] initWithNSURL:URL];
++    if (textView == _explanatoryMessageView) {
++      destination = [[CrURL alloc] initWithGURL:
++          autofill::payments::GetVirtualCardEnrollmentSupportUrl()];
++    }
++    [self.delegate didTapLinkURL:destination
++                          text:[textView.text substringWithRange:characterRange]];
++  }
++  return NO;
++}
++
+ - (UIAction*)textView:(UITextView*)textView
+     primaryActionForTextItem:(UITextItem*)textItem
+-               defaultAction:(UIAction*)defaultAction {
++               defaultAction:(UIAction*)defaultAction API_AVAILABLE(ios(17.0)) {
+   CrURL* URL = nil;
+   if (textView == _explanatoryMessageView) {
+     URL = [[CrURL alloc]
 diff --git a/ios/chrome/browser/autofill/ui_bundled/cells/card_unmask_header_item.mm b/ios/chrome/browser/autofill/ui_bundled/cells/card_unmask_header_item.mm
 index 92b83ca..aa1209e 100644
 --- a/ios/chrome/browser/autofill/ui_bundled/cells/card_unmask_header_item.mm
@@ -2709,6 +2740,37 @@ index 0759fd9..c139279 100644
  }
  
  size_t MemoryFootprintForImage(UIImage* image) {
+diff --git a/ios/chrome/browser/sharing/ui_bundled/qr_generator/qr_generator_view_controller.mm b/ios/chrome/browser/sharing/ui_bundled/qr_generator/qr_generator_view_controller.mm
+index 5f247d9..8fbe532 100644
+--- a/ios/chrome/browser/sharing/ui_bundled/qr_generator/qr_generator_view_controller.mm
++++ b/ios/chrome/browser/sharing/ui_bundled/qr_generator/qr_generator_view_controller.mm
+@@ -163,9 +163,23 @@ constexpr CGFloat kSymbolSize = 22;
+                                                 .bottomAnchor
+                                    constant:-8];
+ 
+-  [self registerForTraitChanges:@[ UITraitVerticalSizeClass.class ]
+-                     withTarget:self.view
+-                         action:@selector(setNeedsUpdateConstraints)];
++  if (@available(iOS 17, *)) {
++    [self registerForTraitChanges:@[ UITraitVerticalSizeClass.class ]
++                       withTarget:self.view
++                           action:@selector(setNeedsUpdateConstraints)];
++  }
++}
++
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (previousTraitCollection &&
++      previousTraitCollection.verticalSizeClass !=
++          self.traitCollection.verticalSizeClass) {
++    [self.viewIfLoaded setNeedsUpdateConstraints];
++  }
+ }
+ 
+ - (void)updateViewConstraints {
 diff --git a/ios/chrome/browser/snackbar/ui_bundled/ui/snackbar_view.mm b/ios/chrome/browser/snackbar/ui_bundled/ui/snackbar_view.mm
 index 6849cca..7c5b84a 100644
 --- a/ios/chrome/browser/snackbar/ui_bundled/ui/snackbar_view.mm
@@ -3054,6 +3116,70 @@ index ddc3b98..489f773 100644
 +}
 +
  @end
+diff --git a/ios/chrome/common/ui/elements/popover_label_view_controller.mm b/ios/chrome/common/ui/elements/popover_label_view_controller.mm
+index 1faf05a..2ac3c45 100644
+--- a/ios/chrome/common/ui/elements/popover_label_view_controller.mm
++++ b/ios/chrome/common/ui/elements/popover_label_view_controller.mm
+@@ -247,16 +247,28 @@ constexpr CGFloat kIconSize = 16;
+ 
+   [self updateBackgroundColor];
+ 
+-  NSArray<UITrait>* traits = @[
+-    UITraitVerticalSizeClass.class, UITraitHorizontalSizeClass.class,
+-    UITraitUserInterfaceStyle.class
+-  ];
+-  __weak __typeof(self) weakSelf = self;
+-  UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
+-                                   UITraitCollection* previousCollection) {
+-    [weakSelf updateUIOnTraitChange:previousCollection];
+-  };
+-  [self registerForTraitChanges:traits withHandler:handler];
++  if (@available(iOS 17, *)) {
++    NSArray<UITrait>* traits = @[
++      UITraitVerticalSizeClass.class, UITraitHorizontalSizeClass.class,
++      UITraitUserInterfaceStyle.class
++    ];
++    __weak __typeof(self) weakSelf = self;
++    UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
++                                     UITraitCollection* previousCollection) {
++      [weakSelf updateUIOnTraitChange:previousCollection];
++    };
++    [self registerForTraitChanges:traits withHandler:handler];
++  }
++}
++
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (previousTraitCollection && self.isViewLoaded) {
++    [self updateUIOnTraitChange:previousTraitCollection];
++  }
+ }
+ 
+ - (void)viewWillAppear:(BOOL)animated {
+@@ -365,9 +377,19 @@ constexpr CGFloat kIconSize = 16;
+ 
+ #pragma mark - UITextViewDelegate
+ 
++- (BOOL)textView:(UITextView*)textView
++    shouldInteractWithURL:(NSURL*)URL
++                  inRange:(NSRange)characterRange
++              interaction:(UITextItemInteraction)interaction {
++  if (interaction == UITextItemInteractionInvokeDefaultAction) {
++    [self.delegate didTapLinkURL:URL];
++  }
++  return NO;
++}
++
+ - (UIAction*)textView:(UITextView*)textView
+     primaryActionForTextItem:(UITextItem*)textItem
+-               defaultAction:(UIAction*)defaultAction {
++               defaultAction:(UIAction*)defaultAction API_AVAILABLE(ios(17.0)) {
+   NSURL* URL = textItem.link;
+   if (URL) {
+     __weak __typeof(self) weakSelf = self;
 diff --git a/ios/chrome/common/ui/favicon/favicon_container_view.mm b/ios/chrome/common/ui/favicon/favicon_container_view.mm
 index c6537e9..87c574a 100644
 --- a/ios/chrome/common/ui/favicon/favicon_container_view.mm
