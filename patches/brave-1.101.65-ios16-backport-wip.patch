@@ -48,17 +48,36 @@ index 8180192e..a4418cf7 100644
      # make sure rebuilds when common files change
      inputs = brave_common_web_compile_inputs
 diff --git a/ios/app/BUILD.gn b/ios/app/BUILD.gn
-index ca7529f1..d3694794 100644
+index ca7529f1..8d16dea8 100644
 --- a/ios/app/BUILD.gn
 +++ b/ios/app/BUILD.gn
-@@ -94,7 +94,6 @@ source_set("app") {
+@@ -94,7 +94,7 @@ source_set("app") {
      "//components/sync/base",
      "//components/sync/service",
      "//components/variations",
 -    "//ios/chrome/app:app_internal",
++    "//ios/chrome/app:tasks_handling",
      "//ios/chrome/app:tests_fake_hook",
      "//ios/chrome/app/startup",
      "//ios/chrome/app/startup:startup_basic",
+@@ -117,7 +117,9 @@ source_set("app") {
+     "//ios/chrome/browser/shared/model/profile",
+     "//ios/chrome/browser/shared/model/web_state_list",
+     "//ios/chrome/browser/shared/public/commands",
++    "//ios/chrome/browser/sharing/ui_bundled:sharing_internal",
+     "//ios/chrome/browser/sync/model",
++    "//ios/chrome/browser/tabs/model:tabs_internal",
+     "//ios/chrome/browser/webui/ui_bundled:webui_internal",
+     "//ios/chrome/common",
+     "//ios/public/provider/chrome/browser/font:font_api",
+@@ -137,6 +139,7 @@ source_set("app") {
+ 
+   frameworks = [
+     "Foundation.framework",
++    "MessageUI.framework",
+     "UIKit.framework",
+   ]
+ }
 diff --git a/ios/brave-ios/App/Client.xcodeproj/project.pbxproj b/ios/brave-ios/App/Client.xcodeproj/project.pbxproj
 index 079dd325..ba9f05d2 100644
 --- a/ios/brave-ios/App/Client.xcodeproj/project.pbxproj
