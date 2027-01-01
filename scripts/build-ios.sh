@@ -82,9 +82,43 @@ PY
 fi
 export PATH="$PATH:$core/vendor/depot_tools"
 pnpm run ios_bootstrap
-echo "[build] Compiling BraveCore for arm64 iOS 16.4"
-pnpm run build Release --target_os=ios --target_arch=arm64 \
-  --target_environment=device --ninja k:0
+
+native_products_ready() {
+  [[ -s "$native_output/args.xcconfig" ]] || return 1
+  local framework
+  for framework in BraveCore NalaAssets PartitionAllocSupport; do
+    [[ -s "$native_output/$framework.xcframework/Info.plist" ]] || return 1
+  done
+}
+
+# These Swift sources compile in Xcode and are not inputs to BraveCore's GN build.
+native_stamp="$native_output/.brave-ios16-native-fingerprint"
+native_fingerprint="$({
+  set -e
+  git rev-parse HEAD
+  git -C "$build_root/src" rev-parse HEAD
+  xcodebuild -version
+  xcrun --sdk iphoneos --show-sdk-build-version
+  node --version
+  pnpm --version
+  git diff --binary HEAD -- . \
+    ':(exclude,glob)ios/brave-ios/Sources/**/*.swift' \
+    ':(exclude,glob)ios/brave-ios/App/**/*.swift'
+  shasum -a 256 "$workspace/patches/chromium-ios16.patch" "$workspace/scripts/build-ios.sh"
+} | shasum -a 256 | cut -d ' ' -f 1)"
+
+if [[ -f "$native_stamp" && "$(cat "$native_stamp")" == "$native_fingerprint" ]] && native_products_ready; then
+  echo "[build] Reusing completed arm64 iOS 16.4 BraveCore frameworks"
+else
+  if [[ -f "$native_stamp" ]]; then
+    rm -f -- "$native_stamp"
+  fi
+  echo "[build] Compiling BraveCore for arm64 iOS 16.4"
+  pnpm run build Release --target_os=ios --target_arch=arm64 \
+    --target_environment=device --ninja k:0
+  native_products_ready
+  printf '%s\n' "$native_fingerprint" > "$native_stamp"
+fi
 node build/commands/scripts/iosCommands.js ios_update_current_link Release \
   --target_arch arm64 --target_environment device
 
