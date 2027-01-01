@@ -280,6 +280,79 @@ index 83fcebe..ba0a1b7 100644
    if (textView == self.subtitleTextView) {
      NSURL* URL = textItem.link;
      if ([self.delegate respondsToSelector:@selector(didTapURLInDisclaimer:)]) {
+diff --git a/ios/chrome/browser/autofill/manual_fill/ui/expanded_manual_fill_view_controller.mm b/ios/chrome/browser/autofill/manual_fill/ui/expanded_manual_fill_view_controller.mm
+index ab7f8cd..423b23c 100644
+--- a/ios/chrome/browser/autofill/manual_fill/ui/expanded_manual_fill_view_controller.mm
++++ b/ios/chrome/browser/autofill/manual_fill/ui/expanded_manual_fill_view_controller.mm
+@@ -316,13 +316,15 @@ CGFloat GetTableViewCellHorizontalInset(
+     _headerViewTrailingConstraint,
+   ]];
+ 
+-  __weak __typeof(self) weakSelf = self;
+-  UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
+-                                   UITraitCollection* previousCollection) {
+-    [weakSelf resetHeaderViewOnTraitChange];
+-  };
+-  [self registerForTraitChanges:@[ UITraitVerticalSizeClass.class ]
+-                    withHandler:handler];
++  if (@available(iOS 17, *)) {
++    __weak __typeof(self) weakSelf = self;
++    UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
++                                     UITraitCollection* previousCollection) {
++      [weakSelf resetHeaderViewOnTraitChange];
++    };
++    [self registerForTraitChanges:@[ UITraitVerticalSizeClass.class ]
++                      withHandler:handler];
++  }
+ }
+ 
+ - (void)viewWillAppear:(BOOL)animated {
+@@ -693,4 +695,15 @@ CGFloat GetTableViewCellHorizontalInset(
+                    headerTopView:_headerTopView];
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self resetHeaderViewOnTraitChange];
++}
++
+ @end
+diff --git a/ios/chrome/browser/autofill/manual_fill/ui/manual_fill_card_cell.mm b/ios/chrome/browser/autofill/manual_fill/ui/manual_fill_card_cell.mm
+index e250df4..5fec9f6 100644
+--- a/ios/chrome/browser/autofill/manual_fill/ui/manual_fill_card_cell.mm
++++ b/ios/chrome/browser/autofill/manual_fill/ui/manual_fill_card_cell.mm
+@@ -822,9 +822,24 @@ CGFloat GPayIconTopAnchorOffset() {
+   }
+ }
+ 
++- (BOOL)textView:(UITextView*)textView
++    shouldInteractWithURL:(NSURL*)URL
++                  inRange:(NSRange)characterRange
++              interaction:(UITextItemInteraction)interaction {
++  if (textView != self.cardInstructionTextView) {
++    return YES;
++  }
++  if (interaction == UITextItemInteractionInvokeDefaultAction) {
++    GURL supportURL = autofill::payments::GetVirtualCardEnrollmentSupportUrl();
++    [self.navigationDelegate openURL:[[CrURL alloc] initWithGURL:supportURL]
++                          withTitle:[textView.text substringWithRange:characterRange]];
++  }
++  return NO;
++}
++
+ - (UIAction*)textView:(UITextView*)textView
+     primaryActionForTextItem:(UITextItem*)textItem
+-               defaultAction:(UIAction*)defaultAction {
++               defaultAction:(UIAction*)defaultAction API_AVAILABLE(ios(17.0)) {
+   if (textView != self.cardInstructionTextView) {
+     return defaultAction;
+   }
 diff --git a/ios/chrome/browser/autofill/ui_bundled/bottom_sheet/virtual_card_enrollment_bottom_sheet_view_controller.mm b/ios/chrome/browser/autofill/ui_bundled/bottom_sheet/virtual_card_enrollment_bottom_sheet_view_controller.mm
 index 93ee98e..4be5ec0 100644
 --- a/ios/chrome/browser/autofill/ui_bundled/bottom_sheet/virtual_card_enrollment_bottom_sheet_view_controller.mm
@@ -1584,6 +1657,54 @@ index ec872c1..76a8e75 100644
  }
  
  @end
+diff --git a/ios/chrome/browser/overscroll_actions/ui_bundled/overscroll_actions_view.mm b/ios/chrome/browser/overscroll_actions/ui_bundled/overscroll_actions_view.mm
+index 1fe2ab0..6476d11 100644
+--- a/ios/chrome/browser/overscroll_actions/ui_bundled/overscroll_actions_view.mm
++++ b/ios/chrome/browser/overscroll_actions/ui_bundled/overscroll_actions_view.mm
+@@ -326,15 +326,17 @@ const CGFloat kActionViewBackgroundColorBrightnessIncognito = 80.0 / 256.0;
+                                                 action:@selector(tapGesture:)];
+     [_tapGesture setDelegate:self];
+     [self addGestureRecognizer:_tapGesture];
+-    NSArray<UITrait>* traits = @[
+-      NewTabPageTrait.class, NewTabPageImageBackgroundTrait.class,
+-      UITraitUserInterfaceStyle.class
+-    ];
+-    [self registerForTraitChanges:traits
+-                       withAction:@selector(updateLayerColors)];
+-    [self registerForTraitChanges:
+-              @[ NewTabPageTrait.class, NewTabPageImageBackgroundTrait.class ]
+-                       withAction:@selector(updateViewColors)];
++    if (@available(iOS 17, *)) {
++      NSArray<UITrait>* traits = @[
++        NewTabPageTrait.class, NewTabPageImageBackgroundTrait.class,
++        UITraitUserInterfaceStyle.class
++      ];
++      [self registerForTraitChanges:traits
++                         withAction:@selector(updateLayerColors)];
++      [self registerForTraitChanges:
++                @[ NewTabPageTrait.class, NewTabPageImageBackgroundTrait.class ]
++                         withAction:@selector(updateViewColors)];
++    }
+     [self updateLayerColors];
+     [self updateViewColors];
+   }
+@@ -1136,4 +1138,16 @@ const CGFloat kActionViewBackgroundColorBrightnessIncognito = 80.0 / 256.0;
+   }
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateLayerColors];
++  [self updateViewColors];
++}
++
+ @end
 diff --git a/ios/chrome/browser/permissions/model/media_api_usage_java_script_feature.mm b/ios/chrome/browser/permissions/model/media_api_usage_java_script_feature.mm
 index 80a5a93..3190409 100644
 --- a/ios/chrome/browser/permissions/model/media_api_usage_java_script_feature.mm
@@ -2771,6 +2892,57 @@ index 5f247d9..8fbe532 100644
  }
  
  - (void)updateViewConstraints {
+diff --git a/ios/chrome/browser/side_swipe/ui_bundled/side_swipe_navigation_view.mm b/ios/chrome/browser/side_swipe/ui_bundled/side_swipe_navigation_view.mm
+index 1715b82..3fe5796 100644
+--- a/ios/chrome/browser/side_swipe/ui_bundled/side_swipe_navigation_view.mm
++++ b/ios/chrome/browser/side_swipe/ui_bundled/side_swipe_navigation_view.mm
+@@ -125,17 +125,19 @@ UIColor* SelectionCircleColor() {
+     [self setClipsToBounds:YES];
+     [self addSubview:_arrowView];
+ 
+-    NSArray<UITrait>* traits = @[
+-      UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
+-      UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
+-      UITraitUserInterfaceLevel.class
+-    ];
+-    __weak __typeof(self) weakSelf = self;
+-    UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
+-                                     UITraitCollection* previousCollection) {
+-      [weakSelf updateSelectionCircleColorOnTraitChange:previousCollection];
+-    };
+-    [self registerForTraitChanges:traits withHandler:handler];
++    if (@available(iOS 17, *)) {
++      NSArray<UITrait>* traits = @[
++        UITraitUserInterfaceIdiom.class, UITraitUserInterfaceStyle.class,
++        UITraitDisplayGamut.class, UITraitAccessibilityContrast.class,
++        UITraitUserInterfaceLevel.class
++      ];
++      __weak __typeof(self) weakSelf = self;
++      UITraitChangeHandler handler = ^(id<UITraitEnvironment> traitEnvironment,
++                                       UITraitCollection* previousCollection) {
++        [weakSelf updateSelectionCircleColorOnTraitChange:previousCollection];
++      };
++      [self registerForTraitChanges:traits withHandler:handler];
++    }
+   }
+   return self;
+ }
+@@ -506,4 +508,15 @@ UIColor* SelectionCircleColor() {
+   _selectionCircleLayer.fillColor = SelectionCircleColor().CGColor;
+ }
+ 
++- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
++  [super traitCollectionDidChange:previousTraitCollection];
++  if (@available(iOS 17, *)) {
++    return;
++  }
++  if (!previousTraitCollection) {
++    return;
++  }
++  [self updateSelectionCircleColorOnTraitChange:previousTraitCollection];
++}
++
+ @end
 diff --git a/ios/chrome/browser/snackbar/ui_bundled/ui/snackbar_view.mm b/ios/chrome/browser/snackbar/ui_bundled/ui/snackbar_view.mm
 index 6849cca..7c5b84a 100644
 --- a/ios/chrome/browser/snackbar/ui_bundled/ui/snackbar_view.mm
