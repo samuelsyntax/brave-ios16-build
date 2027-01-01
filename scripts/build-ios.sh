@@ -5,7 +5,7 @@ workspace="$(cd "$(dirname "$0")/.." && pwd)"
 patch="$workspace/patches/brave-1.101.65-ios16-backport-wip.patch"
 artifacts="$workspace/artifacts"
 mkdir -p "$artifacts"
-exec > >(tee "$artifacts/build.log") 2>&1
+exec > >(tee "$artifacts/build.log" | python3 -u "$workspace/scripts/show_build_progress.py") 2>&1
 
 if [[ -d /Applications/Xcode_27.2.app/Contents/Developer ]]; then
   export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
@@ -43,6 +43,7 @@ for before, after in changes.items():
 patcher.write_text(text)
 PY
 
+echo "[build] Syncing Chromium and applying Brave's upstream patches"
 pnpm run init --target_os=ios --no-history
 test "$(git rev-parse HEAD)" = 484fba21b2efdb19dd9318760bcfa0650394555f
 df -h "$build_root"
@@ -81,6 +82,7 @@ PY
 fi
 export PATH="$PATH:$core/vendor/depot_tools"
 pnpm run ios_bootstrap
+echo "[build] Compiling BraveCore for arm64 iOS 16.4"
 pnpm run build Release --target_os=ios --target_arch=arm64 \
   --target_environment=device --ninja k:0
 node build/commands/scripts/iosCommands.js ios_update_current_link Release \
@@ -99,6 +101,7 @@ PY
 df -h "$build_root"
 
 derived="$build_root/derived"
+echo "[build] Compiling and linking the iOS app"
 xcodebuild build \
   -project ios/brave-ios/App/Client.xcodeproj \
   -scheme Release \
@@ -126,6 +129,7 @@ for binary in "$app/Client" "$app/Frameworks/BraveCore.framework/BraveCore"; do
 done
 
 mkdir -p "$build_root/package/Payload"
+echo "[build] Validating and packaging the unsigned IPA"
 ditto "$app" "$build_root/package/Payload/Client.app"
 device_ipa="$build_root/Brave-1.101.65-iOS16-unsigned.ipa"
 ditto -c -k --keepParent "$build_root/package/Payload" \
