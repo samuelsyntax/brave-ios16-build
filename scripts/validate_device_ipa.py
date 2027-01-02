@@ -81,14 +81,17 @@ def validate(archive, expected_id, maximum):
             continue
         info = plistlib.loads(archive.read(name))
         bundle_id = info.get("CFBundleIdentifier")
+        version = (info.get("CFBundleShortVersionString"), info.get("CFBundleVersion"))
         if plist_path == app_info:
             if bundle_id != expected_id or bundle_id == V2_ID:
                 issues.append(f"{bundle}: unexpected or conflicting bundle ID {bundle_id}")
-            version = (info.get("CFBundleShortVersionString"), info.get("CFBundleVersion"))
             if version != EXPECTED_VERSION:
                 issues.append(f"{bundle}: expected Brave 1.101.65, found {version}")
-        if bundle.suffix == ".appex" and not (bundle_id or "").startswith(expected_id + "."):
-            issues.append(f"{bundle}: extension ID {bundle_id} does not follow the app ID")
+        if bundle.suffix == ".appex":
+            if not (bundle_id or "").startswith(expected_id + "."):
+                issues.append(f"{bundle}: extension ID {bundle_id} does not follow the app ID")
+            if version != EXPECTED_VERSION:
+                issues.append(f"{bundle}: extension version {version} does not match the app")
         if bundle.name == "AutoFillProvider.appex":
             issues.append(f"{bundle}: the system AutoFill extension is still embedded")
         executable = bundle / info.get("CFBundleExecutable", "")
