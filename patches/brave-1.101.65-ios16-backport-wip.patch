@@ -2275,6 +2275,39 @@ index 8703286c..6f110907 100644
          newValue
        {
          dismissAction()
+diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/BackupRecoveryPhraseView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/BackupRecoveryPhraseView.swift
+index bacfcd38..6468bd00 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/BackupRecoveryPhraseView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/BackupRecoveryPhraseView.swift
+@@ -3,6 +3,7 @@
+ // License, v. 2.0. If a copy of the MPL was not distributed with this
+ // file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
++import BraveUI
+ import DesignSystem
+ import Foundation
+ import Preferences
+@@ -141,9 +142,8 @@ struct BackupRecoveryPhraseView: View {
+         dismissButton: .cancel(Text(Strings.OKString))
+       )
+     }
+-    .navigationDestination(
+-      item: $verifyRecoveryWordIndexes,
+-      destination: { verifyRecoveryWordIndexes in
++    .navigationDestination(isPresented: $verifyRecoveryWordIndexes.isPresented) {
++      if let verifyRecoveryWordIndexes {
+         VerifyRecoveryPhraseView(
+           keyringStore: keyringStore,
+           recoveryWords: recoveryWords,
+@@ -151,7 +151,7 @@ struct BackupRecoveryPhraseView: View {
+           password: password
+         )
+       }
+-    )
++    }
+     .background(
+       WalletPromptView(
+         isPresented: $isShowingSkipWarning,
 diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/BiometricView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/BiometricView.swift
 index 70b7d8b1..85ceae05 100644
 --- a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/BiometricView.swift
@@ -2320,6 +2353,39 @@ index 24f40365..775d8da2 100644
        handleRecoveryWordsChanged(oldValue: oldValue, newValue: newValue)
      }
      .navigationBarBackButtonHidden(isShowingCreatingWallet)
+diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/SetupCryptoView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/SetupCryptoView.swift
+index 62e8a2cc..d6e56d81 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/SetupCryptoView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/SetupCryptoView.swift
+@@ -3,6 +3,7 @@
+ // License, v. 2.0. If a copy of the MPL was not distributed with this
+ // file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ 
++import BraveUI
+ import DesignSystem
+ import Foundation
+ import Strings
+@@ -110,16 +111,15 @@ struct SetupCryptoView: View {
+         .aspectRatio(contentMode: .fill)
+     )
+     .edgesIgnoringSafeArea(.all)
+-    .navigationDestination(
+-      item: $setupOption,
+-      destination: { option in
++    .navigationDestination(isPresented: $setupOption.isPresented) {
++      if let setupOption {
+         LegalView(
+           keyringStore: keyringStore,
+-          setupOption: option,
++          setupOption: setupOption,
+           dismissAction: dismissAction
+         )
+       }
+-    )
++    }
+     .accessibilityEmbedInScrollView()
+     .transparentNavigationBar(
+       backButtonTitle: Strings.Wallet.setupCryptoButtonBackButtonTitle,
 diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/VerifyRecoveryPhraseView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/VerifyRecoveryPhraseView.swift
 index 267528fd..9ecd8bb0 100644
 --- a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/VerifyRecoveryPhraseView.swift
