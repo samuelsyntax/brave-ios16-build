@@ -2083,6 +2083,33 @@ index cbe36a3e..03963a69 100644
        if issueType == nil { return }
        if MFMailComposeViewController.canSendMail() {
          isEmailPresented = true
+diff --git a/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNEnableSettingsHeaderView.swift b/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNEnableSettingsHeaderView.swift
+index 346176ff..85a94567 100644
+--- a/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNEnableSettingsHeaderView.swift
++++ b/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNEnableSettingsHeaderView.swift
+@@ -10,6 +10,13 @@ public struct BraveVPNEnableSettingsHeaderView: View {
+   public var enableVPNTapped: (() -> Void)?
+   public var dismissHeaderTapped: (() -> Void)?
+ 
++  private var buttonControlSize: ControlSize {
++    if #available(iOS 17, *) {
++      return .extraLarge
++    }
++    return .large
++  }
++
+   private var buttonTitle: String {
+     switch BraveVPN.vpnState {
+     case .notPurchased:
+@@ -41,7 +48,7 @@ public struct BraveVPNEnableSettingsHeaderView: View {
+         Text(buttonTitle)
+           .frame(maxWidth: .infinity)
+       }
+-      .controlSize(.extraLarge)
++      .controlSize(buttonControlSize)
+       .osAvailabilityModifiers { content in
+         if #available(iOS 26.0, *) {
+           content.buttonStyle(.glassHero)
 diff --git a/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNSettingsViewController.swift b/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNSettingsViewController.swift
 index f434b7f1..1a0ab593 100644
 --- a/ios/brave-ios/Sources/BraveVPN/Components/Settings/BraveVPNSettingsViewController.swift
