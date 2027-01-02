@@ -2065,6 +2065,55 @@ index a1fb3c2a..4a9f2d4d 100644
        isPresentingConflictResolution = newValue == .passwordConflict
      }
    }
+diff --git a/ios/brave-ios/Sources/DesignSystem/Buttons/FilledButtonStyle.swift b/ios/brave-ios/Sources/DesignSystem/Buttons/FilledButtonStyle.swift
+index 1972454f..e72f2c1b 100644
+--- a/ios/brave-ios/Sources/DesignSystem/Buttons/FilledButtonStyle.swift
++++ b/ios/brave-ios/Sources/DesignSystem/Buttons/FilledButtonStyle.swift
+@@ -17,11 +17,14 @@ public struct FilledButtonStyle: ButtonStyle {
+       .foregroundStyle(Color(braveSystemName: isEnabled ? .schemesOnPrimary : .textDisabled))
+       .background {
+         if isEnabled {
+-          Color(braveSystemName: .buttonBackground)
+-            .mix(
+-              with: Color(braveSystemName: .fixedForeground),
+-              by: configuration.isPressed ? 0.2 : 0
+-            )
++          let background = Color(braveSystemName: .buttonBackground)
++          let highlight = Color(braveSystemName: .fixedForeground)
++          let amount = configuration.isPressed ? 0.2 : 0
++          if #available(iOS 18, *) {
++            background.mix(with: highlight, by: amount)
++          } else {
++            background.overlay(highlight.opacity(amount))
++          }
+         } else {
+           Color(braveSystemName: .buttonDisabled)
+         }
+diff --git a/ios/brave-ios/Sources/DesignSystem/Buttons/PlainButtonStyle.swift b/ios/brave-ios/Sources/DesignSystem/Buttons/PlainButtonStyle.swift
+index 2a392bce..b8e7a298 100644
+--- a/ios/brave-ios/Sources/DesignSystem/Buttons/PlainButtonStyle.swift
++++ b/ios/brave-ios/Sources/DesignSystem/Buttons/PlainButtonStyle.swift
+@@ -17,12 +17,14 @@ public struct PlainBorderedButtonStyle: ButtonStyle {
+       .foregroundStyle(Color(braveSystemName: isEnabled ? .textInteractive : .textDisabled))
+       .background {
+         if isEnabled {
+-          Color(braveSystemName: .buttonBackground)
+-            .opacity(0.05)
+-            .mix(
+-              with: Color(braveSystemName: .fixedForeground),
+-              by: configuration.isPressed ? 0.1 : 0
+-            )
++          let background = Color(braveSystemName: .buttonBackground).opacity(0.05)
++          let highlight = Color(braveSystemName: .fixedForeground)
++          let amount = configuration.isPressed ? 0.1 : 0
++          if #available(iOS 18, *) {
++            background.mix(with: highlight, by: amount)
++          } else {
++            background.overlay(highlight.opacity(amount))
++          }
+         } else {
+           // 7% icon default is currently the background color used in Figma for this button styles
+           // disabled state
 diff --git a/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingPlaylistView.swift b/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingPlaylistView.swift
 index 05ac7548..3e97af32 100644
 --- a/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingPlaylistView.swift
