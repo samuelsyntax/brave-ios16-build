@@ -315,7 +315,7 @@ index 8e8bfadc..5aab1c2d 100644
    /// True when re-authentication is required (not authenticated or prompt in flight).
    var isLocked: Bool { !isAuthenticated || isAuthenticating }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsView.swift
-index ddcbe942..9627f944 100644
+index ddcbe942..b89cb0ac 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsView.swift
 +++ b/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsView.swift
 @@ -13,14 +13,14 @@ import SwiftUI
@@ -335,6 +335,35 @@ index ddcbe942..9627f944 100644
    @State private var selectedGroupIds: Set<GroupID> = []
    @State private var isDeleteSelectionDialogPresented: Bool = false
    @State private var isSceneInactive = false
+@@ -117,12 +117,25 @@ struct ManagePasswordsView: View {
+         && viewModel.filteredBlockedGroups.isEmpty
+       {
+         Section {
+-          ContentUnavailableView.search(text: viewModel.searchText)
+-            .listRowBackground(Color.clear)
++          Group {
++            if #available(iOS 17, *) {
++              ContentUnavailableView.search(text: viewModel.searchText)
++            } else {
++              Label(Strings.noSearchResultsfound, systemImage: "magnifyingglass")
++                .foregroundStyle(.secondary)
++            }
++          }
++          .listRowBackground(Color.clear)
+         }
+       }
+     }
+-    .listSectionSpacing(.compact)
++    .osAvailabilityModifiers {
++      if #available(iOS 17, *) {
++        $0.listSectionSpacing(.compact)
++      } else {
++        $0
++      }
++    }
+     .accessibilityHidden(isPrivacyOverlayActive)
+     .searchable(
+       text: $viewModel.searchText,
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsViewModel.swift b/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsViewModel.swift
 index 4885873c..84469902 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Autofill/ManagePasswordsViewModel.swift
@@ -361,6 +390,19 @@ index 4885873c..84469902 100644
  
    /// Filtered view of `allowedGroups` for display. Never mutates the source of truth.
    var filteredAllowedGroups: [(domain: String, credentials: [CWVPassword])] {
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+ToolbarDelegate.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+ToolbarDelegate.swift
+index 33ce262d..1dc7c07b 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+ToolbarDelegate.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+ToolbarDelegate.swift
+@@ -501,7 +501,7 @@ extension BrowserViewController: TopToolbarDelegate, SearchContainerViewControll
+         }
+       }
+     }
+-    if FeatureList.kShowUpdatedShieldsPanel.enabled {
++    if #available(iOS 18, *), FeatureList.kShowUpdatedShieldsPanel.enabled {
+       let shieldsPanelViewController = ShieldsPanelViewController(
+         url: url,
+         viewModel: ShieldsPanelViewModel(
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+Wallet.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+Wallet.swift
 index 71b2f62d..971432d9 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+Wallet.swift
@@ -498,6 +540,30 @@ index 6f03b98a..0456ce69 100644
    private func setHighQuality(networkStatus: Reachability.Status) {
      guard let tab else { return }
      let enabled = YoutubeQualityTabHelper.canEnableHighQuality(
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/InfoBar.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/InfoBar.swift
+index 9eb4c0eb..3b6eee50 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/InfoBar.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/InfoBar.swift
+@@ -128,6 +128,19 @@ class InfoBar: Toast, UITextViewDelegate {
+     return horizontalStackView
+   }
+ 
++  func textView(
++    _ textView: UITextView,
++    shouldInteractWith url: URL,
++    in characterRange: NSRange,
++    interaction: UITextItemInteraction
++  ) -> Bool {
++    guard interaction == .invokeDefaultAction else { return true }
++    onLinkPressed?(url)
++    dismiss(true)
++    return false
++  }
++
++  @available(iOS 17.0, *)
+   func textView(
+     _ textView: UITextView,
+     primaryActionFor textItem: UITextItem,
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/StatsSectionProvider.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/StatsSectionProvider.swift
 index d1f09b15..7ea463d1 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/StatsSectionProvider.swift
@@ -661,6 +727,65 @@ index 9f327d61..56ad28fe 100644
            Task { @MainActor in
              PlaylistManager.shared.debugForceDiskSpaceEncumbered = newValue
              refreshStatus()
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Debug/PlaylistDebugFilesView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Debug/PlaylistDebugFilesView.swift
+index 31394abd..68b3a19a 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Debug/PlaylistDebugFilesView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Playlist/Debug/PlaylistDebugFilesView.swift
+@@ -16,13 +16,13 @@ struct PlaylistDebugFilesView: View {
+     NavigationStack {
+       Group {
+         if let errorMessage {
+-          ContentUnavailableView(
++          emptyState(
+             "Couldn't load files",
+             systemImage: "exclamationmark.triangle",
+             description: Text(errorMessage)
+           )
+         } else if files.isEmpty {
+-          ContentUnavailableView(
++          emptyState(
+             "No files",
+             systemImage: "tray",
+             description: Text("The Playlist folder is empty.")
+@@ -106,6 +106,25 @@ struct PlaylistDebugFilesView: View {
+     }
+   }
+ 
++  @ViewBuilder
++  private func emptyState(
++    _ title: LocalizedStringKey,
++    systemImage: String,
++    description: Text
++  ) -> some View {
++    if #available(iOS 17, *) {
++      ContentUnavailableView(title, systemImage: systemImage, description: description)
++    } else {
++      VStack(spacing: 8) {
++        Label(title, systemImage: systemImage)
++          .font(.headline)
++        description.foregroundStyle(.secondary)
++      }
++      .multilineTextAlignment(.center)
++      .padding()
++    }
++  }
++
+   private func loadFiles() {
+     do {
+       let fm = FileManager.default
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewController.swift
+index 46fde555..c3209478 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewController.swift
+@@ -379,7 +379,7 @@ class QuickViewController: UIViewController {
+         self.openNewTab(with: URLRequest(url: url), inPrivateMode: currentTab?.isPrivate ?? false)
+       }
+     }
+-    if FeatureList.kShowUpdatedShieldsPanel.enabled {
++    if #available(iOS 18, *), FeatureList.kShowUpdatedShieldsPanel.enabled {
+       let shieldsPanelViewController = ShieldsPanelViewController(
+         url: url,
+         viewModel: ShieldsPanelViewModel(
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewToolbar.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewToolbar.swift
 index 7edb0e6f..1f1341cb 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/QuickView/QuickViewToolbar.swift
@@ -733,7 +858,7 @@ index e10df016..203d350c 100644
  
    init(
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/Synced/SyncedTabsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/Synced/SyncedTabsView.swift
-index 6a8f5a05..1b779c82 100644
+index 6a8f5a05..c9c1b51c 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/Synced/SyncedTabsView.swift
 +++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/Synced/SyncedTabsView.swift
 @@ -7,6 +7,7 @@ import BraveCore
@@ -778,6 +903,63 @@ index 6a8f5a05..1b779c82 100644
      self.urlActionHandler = urlActionHandler
      self.openSyncSettings = openSyncSettings
    }
+@@ -268,11 +267,37 @@ private struct SessionTab: View {
+   }
+ }
+ 
++private struct SyncedTabsPlaceholder<Title: View, Description: View, Actions: View>: View {
++  @ViewBuilder let title: () -> Title
++  @ViewBuilder let description: () -> Description
++  @ViewBuilder let actions: () -> Actions
++
++  var body: some View {
++    if #available(iOS 17, *) {
++      ContentUnavailableView {
++        title()
++      } description: {
++        description()
++      } actions: {
++        actions()
++      }
++    } else {
++      VStack(spacing: 12) {
++        title()
++        description()
++        actions()
++      }
++      .multilineTextAlignment(.center)
++      .padding()
++    }
++  }
++}
++
+ private struct NoSessionTabsView: View {
+   var action: () -> Void
+ 
+   var body: some View {
+-    ContentUnavailableView {
++    SyncedTabsPlaceholder {
+       Label {
+         Text(Strings.OpenTabs.openTabsNoSyncedTabsTitle)
+           .foregroundStyle(Color(braveSystemName: .textSecondary))
+@@ -300,7 +325,7 @@ private struct SyncDisabledView: View {
+   var action: () -> Void
+ 
+   var body: some View {
+-    ContentUnavailableView {
++    SyncedTabsPlaceholder {
+       Label {
+         Text(Strings.OpenTabs.noSyncSessionPlaceHolderViewTitle)
+           .foregroundStyle(Color(braveSystemName: .textSecondary))
+@@ -328,7 +353,7 @@ private struct OpenTabSyncDisabled: View {
+   var action: () -> Void
+ 
+   var body: some View {
+-    ContentUnavailableView {
++    SyncedTabsPlaceholder {
+       Label {
+         Text(Strings.OpenTabs.noSyncSessionPlaceHolderViewTitle)
+           .foregroundStyle(Color(braveSystemName: .textSecondary))
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridItemView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridItemView.swift
 index 37d89353..868ae263 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridItemView.swift
@@ -1655,10 +1837,18 @@ index f6b1a3cf..7c0c3803 100644
        Preferences.BlockStats.fingerprintingCount.value = fpProtection
      }
 diff --git a/ios/brave-ios/Sources/BraveShields/ShieldsPanelView.swift b/ios/brave-ios/Sources/BraveShields/ShieldsPanelView.swift
-index af98f489..ae93cc67 100644
+index af98f489..ec815e96 100644
 --- a/ios/brave-ios/Sources/BraveShields/ShieldsPanelView.swift
 +++ b/ios/brave-ios/Sources/BraveShields/ShieldsPanelView.swift
-@@ -50,7 +50,7 @@ public struct ShieldsPanelView: View {
+@@ -11,6 +11,7 @@ import Favicon
+ import Strings
+ import SwiftUI
+ 
++@available(iOS 18.0, *)
+ public struct ShieldsPanelView: View {
+   /// Called with the height required to display the panel's contents without scrolling
+   public var onContentHeightChanged: ((CGFloat) -> Void)?
+@@ -50,7 +51,7 @@ public struct ShieldsPanelView: View {
              }
            }
            .listRowBackground(Color.clear)
@@ -1667,7 +1857,7 @@ index af98f489..ae93cc67 100644
              action(.changedShieldSettings)
            }
  
-@@ -175,19 +175,19 @@ public struct ShieldsPanelView: View {
+@@ -175,19 +176,19 @@ public struct ShieldsPanelView: View {
      } label: {
        Text(Strings.Shields.trackersAndAdsBlocking)
      }
@@ -1690,6 +1880,14 @@ index af98f489..ae93cc67 100644
          action(.changedShieldSettings)
        }
  
+@@ -284,6 +285,7 @@ private struct RightIconLabelStyle: LabelStyle {
+   }
+ }
+ 
++@available(iOS 18.0, *)
+ public class ShieldsPanelViewController: UIHostingController<ShieldsPanelView> {
+   public init(
+     url: URL,
 diff --git a/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveLoadingStyle.swift b/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveLoadingStyle.swift
 index 417def88..8bd07913 100644
 --- a/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveLoadingStyle.swift
@@ -1703,6 +1901,27 @@ index 417def88..8bd07913 100644
          phase = (phase + 1) % maxPhase
        }
      }
+diff --git a/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveTextEditor.swift b/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveTextEditor.swift
+index df8587b5..149fc7e3 100644
+--- a/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveTextEditor.swift
++++ b/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveTextEditor.swift
+@@ -22,8 +22,14 @@ public struct BraveTextEditor: View {
+ 
+   public var body: some View {
+     TextEditor(text: $text)
+-      .contentMargins(.vertical, -8, for: .scrollContent)
+-      .contentMargins(.horizontal, -4, for: .scrollContent)
++      .osAvailabilityModifiers {
++        if #available(iOS 17, *) {
++          $0.contentMargins(.vertical, -8, for: .scrollContent)
++            .contentMargins(.horizontal, -4, for: .scrollContent)
++        } else {
++          $0
++        }
++      }
+       .braveInputStyle()
+       .scrollContentBackground(.hidden)
+       .overlay(
 diff --git a/ios/brave-ios/Sources/BraveUI/SwiftUI/ToggleView.swift b/ios/brave-ios/Sources/BraveUI/SwiftUI/ToggleView.swift
 index af93721b..46f790ad 100644
 --- a/ios/brave-ios/Sources/BraveUI/SwiftUI/ToggleView.swift
@@ -1716,6 +1935,37 @@ index af93721b..46f790ad 100644
        onChange?(newValue)
      }
    }
+diff --git a/ios/brave-ios/Sources/BraveUI/Text/LinkLabel.swift b/ios/brave-ios/Sources/BraveUI/Text/LinkLabel.swift
+index 79b0459c..8bce0dd2 100644
+--- a/ios/brave-ios/Sources/BraveUI/Text/LinkLabel.swift
++++ b/ios/brave-ios/Sources/BraveUI/Text/LinkLabel.swift
+@@ -203,6 +203,18 @@ final public class LinkLabel: UITextView {
+ 
+ extension LinkLabel: UITextViewDelegate {
+ 
++  public func textView(
++    _ textView: UITextView,
++    shouldInteractWith url: URL,
++    in characterRange: NSRange,
++    interaction: UITextItemInteraction
++  ) -> Bool {
++    guard interaction == .invokeDefaultAction else { return false }
++    onLinkedTapped?(url)
++    return false
++  }
++
++  @available(iOS 17.0, *)
+   public func textView(
+     _ textView: UITextView,
+     primaryActionFor textItem: UITextItem,
+@@ -214,6 +226,7 @@ extension LinkLabel: UITextViewDelegate {
+     }
+   }
+ 
++  @available(iOS 17.0, *)
+   public func textView(
+     _ textView: UITextView,
+     menuConfigurationFor textItem: UITextItem,
 diff --git a/ios/brave-ios/Sources/BraveVPN/Components/BuyVPN/Paywall/BraveVPNPaywallView.swift b/ios/brave-ios/Sources/BraveVPN/Components/BuyVPN/Paywall/BraveVPNPaywallView.swift
 index 7bce67c3..666cffcc 100644
 --- a/ios/brave-ios/Sources/BraveVPN/Components/BuyVPN/Paywall/BraveVPNPaywallView.swift
@@ -1837,6 +2087,37 @@ index f434b7f1..1a0ab593 100644
  
      @Environment(\.openURL) private var openURL
  
+diff --git a/ios/brave-ios/Sources/BraveWallet/AdjustableHeightAttributedTextView.swift b/ios/brave-ios/Sources/BraveWallet/AdjustableHeightAttributedTextView.swift
+index bd7ac126..fee5a09e 100644
+--- a/ios/brave-ios/Sources/BraveWallet/AdjustableHeightAttributedTextView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/AdjustableHeightAttributedTextView.swift
+@@ -74,6 +74,18 @@ struct AttributedTextView: UIViewRepresentable {
+       self.parent = parent
+     }
+ 
++    func textView(
++      _ textView: UITextView,
++      shouldInteractWith url: URL,
++      in characterRange: NSRange,
++      interaction: UITextItemInteraction
++    ) -> Bool {
++      guard interaction == .invokeDefaultAction else { return false }
++      parent.openLink?(url)
++      return false
++    }
++
++    @available(iOS 17.0, *)
+     func textView(
+       _ textView: UITextView,
+       primaryActionFor textItem: UITextItem,
+@@ -85,6 +97,7 @@ struct AttributedTextView: UIViewRepresentable {
+       }
+     }
+ 
++    @available(iOS 17.0, *)
+     func textView(
+       _ textView: UITextView,
+       menuConfigurationFor textItem: UITextItem,
 diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/Accounts/Add/AddAccountView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/Accounts/Add/AddAccountView.swift
 index 2d6dec7d..e37f6d5c 100644
 --- a/ios/brave-ios/Sources/BraveWallet/Crypto/Accounts/Add/AddAccountView.swift
@@ -2153,6 +2434,54 @@ index 05ac7548..3e97af32 100644
        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
          accessibilityFocusStep = newValue.accessibilityStep
        }
+diff --git a/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingRewardsAgreementViewController.swift b/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingRewardsAgreementViewController.swift
+index 12762a42..5999e881 100644
+--- a/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingRewardsAgreementViewController.swift
++++ b/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingRewardsAgreementViewController.swift
+@@ -300,6 +300,26 @@ extension OnboardingRewardsAgreementViewController {
+ }
+ 
+ extension OnboardingRewardsAgreementViewController.View: UITextViewDelegate {
++  func textView(
++    _ textView: UITextView,
++    shouldInteractWith url: URL,
++    in characterRange: NSRange,
++    interaction: UITextItemInteraction
++  ) -> Bool {
++    guard interaction == .invokeDefaultAction else { return false }
++    openAgreementLink(url)
++    return false
++  }
++
++  private func openAgreementLink(_ url: URL) {
++    if url.absoluteString == "brave_terms_of_service" {
++      onTermsOfServicePressed?()
++    } else if url.absoluteString == "brave_privacy_policy" {
++      onPrivacyPolicyPressed?()
++    }
++  }
++
++  @available(iOS 17.0, *)
+   func textView(
+     _ textView: UITextView,
+     primaryActionFor textItem: UITextItem,
+@@ -307,14 +327,11 @@ extension OnboardingRewardsAgreementViewController.View: UITextViewDelegate {
+   ) -> UIAction? {
+     guard case .link(let url) = textItem.content else { return defaultAction }
+     return UIAction { [weak self] _ in
+-      if url.absoluteString == "brave_terms_of_service" {
+-        self?.onTermsOfServicePressed?()
+-      } else if url.absoluteString == "brave_privacy_policy" {
+-        self?.onPrivacyPolicyPressed?()
+-      }
++      self?.openAgreementLink(url)
+     }
+   }
+ 
++  @available(iOS 17.0, *)
+   func textView(
+     _ textView: UITextView,
+     menuConfigurationFor textItem: UITextItem,
 diff --git a/ios/brave-ios/Sources/Onboarding/VPNNotifications/VPNChurnPromoView.swift b/ios/brave-ios/Sources/Onboarding/VPNNotifications/VPNChurnPromoView.swift
 index 97d48046..7c4c24d2 100644
 --- a/ios/brave-ios/Sources/Onboarding/VPNNotifications/VPNChurnPromoView.swift
