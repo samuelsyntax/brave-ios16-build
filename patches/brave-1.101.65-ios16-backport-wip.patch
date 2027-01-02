@@ -3280,10 +3280,36 @@ index 9e8818aa..76e2ac70 100644
            resumePlayingAfterScrub = model.isPlaying
            model.pause()
 diff --git a/ios/brave-ios/Sources/PlaylistUI/MediaScrubber.swift b/ios/brave-ios/Sources/PlaylistUI/MediaScrubber.swift
-index edb0dd3f..c243d406 100644
+index edb0dd3f..a4b8d7af 100644
 --- a/ios/brave-ios/Sources/PlaylistUI/MediaScrubber.swift
 +++ b/ios/brave-ios/Sources/PlaylistUI/MediaScrubber.swift
-@@ -145,7 +145,7 @@ struct MediaScrubber<Label: View>: View {
+@@ -83,11 +83,7 @@ struct MediaScrubber<Label: View>: View {
+                   ),
+                   alignment: .leading
+                 )
+-                .transaction(value: currentTime) { tx in
+-                  if tx.animation == nil && !tx.disablesAnimations {
+-                    tx.animation = .linear(duration: 0.1)
+-                  }
+-                }
++                .mediaTimeAnimation(currentTime)
+             }
+           }
+         }
+@@ -133,11 +129,7 @@ struct MediaScrubber<Label: View>: View {
+                       currentTime = seconds
+                     }
+                 )
+-                .transaction(value: currentTime) { tx in
+-                  if tx.animation == nil && !tx.disablesAnimations {
+-                    tx.animation = .linear(duration: 0.1)
+-                  }
+-                }
++                .mediaTimeAnimation(currentTime)
+             }
+           }
+         }
+@@ -145,7 +137,7 @@ struct MediaScrubber<Label: View>: View {
        label
      }
      .coordinateSpace(name: "MediaScrubber")
@@ -3292,6 +3318,28 @@ index edb0dd3f..c243d406 100644
        isScrubbing = newValue
      }
      .accessibilityRepresentation {
+@@ -166,6 +158,21 @@ struct MediaScrubber<Label: View>: View {
+   }
+ }
+ 
++private extension View {
++  @ViewBuilder
++  func mediaTimeAnimation(_ time: TimeInterval) -> some View {
++    if #available(iOS 17, *) {
++      transaction(value: time) { transaction in
++        if transaction.animation == nil && !transaction.disablesAnimations {
++          transaction.animation = .linear(duration: 0.1)
++        }
++      }
++    } else {
++      animation(.linear(duration: 0.1), value: time)
++    }
++  }
++}
++
+ extension MediaScrubber where Label == DefaultMediaScrubberLabel {
+   init(
+     currentTime: Binding<TimeInterval>,
 diff --git a/ios/brave-ios/Sources/PlaylistUI/PlaybackControlButtonStyle.swift b/ios/brave-ios/Sources/PlaylistUI/PlaybackControlButtonStyle.swift
 index bdff95b7..675bfa80 100644
 --- a/ios/brave-ios/Sources/PlaylistUI/PlaybackControlButtonStyle.swift
