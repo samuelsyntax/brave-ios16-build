@@ -161,6 +161,7 @@ xcodebuild build \
   -configuration Release \
   -destination 'generic/platform=iOS' \
   -derivedDataPath "$derived" \
+  brave_version_build=65 \
   CODE_SIGNING_ALLOWED=NO
 
 app="$derived/Build/Products/Release-iphoneos/Client.app"
