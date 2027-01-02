@@ -1747,6 +1747,23 @@ index 9c81a886..9925d9b5 100644
        Preferences.BraveNews.selectedLocale.value = locale
        feedDataSource.selectedLocale = locale
      }
+diff --git a/ios/brave-ios/Sources/BraveShared/Extensions/ProcessInfoExtensions.swift b/ios/brave-ios/Sources/BraveShared/Extensions/ProcessInfoExtensions.swift
+index 58a54ca8..23bf2eb2 100644
+--- a/ios/brave-ios/Sources/BraveShared/Extensions/ProcessInfoExtensions.swift
++++ b/ios/brave-ios/Sources/BraveShared/Extensions/ProcessInfoExtensions.swift
+@@ -14,8 +14,10 @@ private let _isiOSAppOnVisionOS: Bool = {
+   #else
+   let authContext = LAContext()
+   _ = authContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+-  return authContext.biometryType == .opticID
+-    || NSClassFromString("UIWindowSceneGeometryPreferencesVision") != nil
++  if #available(iOS 17, *), authContext.biometryType == .opticID {
++    return true
++  }
++  return NSClassFromString("UIWindowSceneGeometryPreferencesVision") != nil
+   #endif
+ }()
+ 
 diff --git a/ios/brave-ios/Sources/BraveShared/Reachability.swift b/ios/brave-ios/Sources/BraveShared/Reachability.swift
 index c682703a..441143a1 100644
 --- a/ios/brave-ios/Sources/BraveShared/Reachability.swift
@@ -2157,6 +2174,21 @@ index 8703286c..6f110907 100644
          newValue
        {
          dismissAction()
+diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/BiometricView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/BiometricView.swift
+index 70b7d8b1..85ceae05 100644
+--- a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/BiometricView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/BiometricView.swift
+@@ -23,9 +23,7 @@ struct BiometricView: View {
+         return Image(braveSystemName: "leo.face.id")
+       case .touchID:
+         return Image(braveSystemName: "leo.biometric.login")
+-      case .none, .opticID:
+-        return nil
+-      @unknown default:
++      default:
+         return nil
+       }
+     }
 diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/CreateWalletView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/CreateWalletView.swift
 index 857cb4ff..c557a516 100644
 --- a/ios/brave-ios/Sources/BraveWallet/Crypto/Onboarding/CreateWalletView.swift
@@ -2236,7 +2268,7 @@ index 83465a0b..505f386a 100644
          isShowingTxCancellationConfirmation = false
        }
 diff --git a/ios/brave-ios/Sources/BraveWallet/Crypto/UnlockWalletView.swift b/ios/brave-ios/Sources/BraveWallet/Crypto/UnlockWalletView.swift
-index 4a32b48f..32510159 100644
+index 4a32b48f..14afd3d6 100644
 --- a/ios/brave-ios/Sources/BraveWallet/Crypto/UnlockWalletView.swift
 +++ b/ios/brave-ios/Sources/BraveWallet/Crypto/UnlockWalletView.swift
 @@ -124,7 +124,7 @@ struct UnlockWalletView: View {
@@ -2248,6 +2280,27 @@ index 4a32b48f..32510159 100644
        unlockError = nil
      }
      .onAppear {
+@@ -147,16 +147,15 @@ struct UnlockWalletView: View {
+   private var biometricsIcon: Image? {
+     let context = LAContext()
+     if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) {
++      if #available(iOS 17, *), context.biometryType == .opticID {
++        return Image(systemName: "opticid")
++      }
+       switch context.biometryType {
+       case .faceID:
+         return Image(braveSystemName: "leo.face.id")
+       case .touchID:
+         return Image(braveSystemName: "leo.biometric.login")
+-      case .opticID:
+-        return Image(systemName: "opticid")
+-      case .none:
+-        return nil
+-      @unknown default:
++      default:
+         return nil
+       }
+     }
 diff --git a/ios/brave-ios/Sources/BraveWallet/Panels/WalletPanelView.swift b/ios/brave-ios/Sources/BraveWallet/Panels/WalletPanelView.swift
 index c8176ba8..2b5e4f77 100644
 --- a/ios/brave-ios/Sources/BraveWallet/Panels/WalletPanelView.swift
@@ -2289,6 +2342,31 @@ index c8176ba8..2b5e4f77 100644
        if let request = newValue, request.requestingOrigin == origin,
          request.coinType == keyringStore.selectedAccount.coin
        {
+diff --git a/ios/brave-ios/Sources/BraveWallet/PasswordEntryView.swift b/ios/brave-ios/Sources/BraveWallet/PasswordEntryView.swift
+index 0cbf6f95..ee1e4b4f 100644
+--- a/ios/brave-ios/Sources/BraveWallet/PasswordEntryView.swift
++++ b/ios/brave-ios/Sources/BraveWallet/PasswordEntryView.swift
+@@ -53,16 +53,15 @@ struct PasswordEntryField: View {
+   private var biometricsIcon: Image? {
+     let context = LAContext()
+     if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) {
++      if #available(iOS 17, *), context.biometryType == .opticID {
++        return Image(systemName: "opticid")
++      }
+       switch context.biometryType {
+       case .faceID:
+         return Image(braveSystemName: "leo.face.id")
+       case .touchID:
+         return Image(braveSystemName: "leo.biometric.login")
+-      case .opticID:
+-        return Image(systemName: "opticid")
+-      case .none:
+-        return nil
+-      @unknown default:
++      default:
+         return nil
+       }
+     }
 diff --git a/ios/brave-ios/Sources/BrowserMenu/BrowserMenu.swift b/ios/brave-ios/Sources/BrowserMenu/BrowserMenu.swift
 index 50a2ee3b..78df5089 100644
 --- a/ios/brave-ios/Sources/BrowserMenu/BrowserMenu.swift
