@@ -2997,6 +2997,27 @@ index bb1ffcec..15e8bfcd 100644
 +    set { prefs.set(newValue, forPath: key) }
    }
  }
+diff --git a/ios/brave-ios/Sources/SpeechRecognition/SpeechRecognizer.swift b/ios/brave-ios/Sources/SpeechRecognition/SpeechRecognizer.swift
+index bf1f1565..7804ab39 100644
+--- a/ios/brave-ios/Sources/SpeechRecognition/SpeechRecognizer.swift
++++ b/ios/brave-ios/Sources/SpeechRecognition/SpeechRecognizer.swift
+@@ -70,8 +70,14 @@ public class SpeechRecognizer: ObservableObject {
+   private let recognizer = SFSpeechRecognizer()
+ 
+   public class func requestPermission() async -> Bool {
+-    // Ask for Record Permission. If not permitted returns false
+-    await AVAudioApplication.requestRecordPermission()
++    if #available(iOS 17, *) {
++      return await AVAudioApplication.requestRecordPermission()
++    }
++    return await withCheckedContinuation { continuation in
++      AVAudioSession.sharedInstance().requestRecordPermission { allowed in
++        continuation.resume(returning: allowed)
++      }
++    }
+   }
+ 
+   @MainActor
 diff --git a/ios/brave-ios/Sources/UserAgent/UserAgentOverrideView.swift b/ios/brave-ios/Sources/UserAgent/UserAgentOverrideView.swift
 index fa9bc355..6f64aa8f 100644
 --- a/ios/brave-ios/Sources/UserAgent/UserAgentOverrideView.swift
