@@ -655,6 +655,28 @@ index 4885873c..84469902 100644
  
    /// Filtered view of `allowedGroups` for display. Never mutates the source of truth.
    var filteredAllowedGroups: [(domain: String, credentials: [CWVPassword])] {
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/BraveTranslate/BraveTranslateSession.swift b/ios/brave-ios/Sources/Brave/Frontend/BraveTranslate/BraveTranslateSession.swift
+index 792af0ae..d0b5f786 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/BraveTranslate/BraveTranslateSession.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/BraveTranslate/BraveTranslateSession.swift
+@@ -31,7 +31,7 @@ class BraveTranslateSession {
+     from source: Locale.Language,
+     to target: Locale.Language
+   ) async -> Bool {
+-    if FeatureList.kBraveAppleTranslateEnabled.enabled {
++    if #available(iOS 18, *), FeatureList.kBraveAppleTranslateEnabled.enabled {
+       #if !targetEnvironment(simulator)
+       let availability = LanguageAvailability()
+       let status = await availability.status(from: source, to: target)
+@@ -77,7 +77,7 @@ struct BraveTranslateContainerView: View {
+   var body: some View {
+     Color.clear
+       .osAvailabilityModifiers({ view in
+-        if FeatureList.kBraveAppleTranslateEnabled.enabled {
++        if #available(iOS 18, *), FeatureList.kBraveAppleTranslateEnabled.enabled {
+           #if !targetEnvironment(simulator)
+           view
+             .translationTask(
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+ToolbarDelegate.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+ToolbarDelegate.swift
 index 33ce262d..1dc7c07b 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/BrowserViewController/BVC+ToolbarDelegate.swift
@@ -758,6 +780,19 @@ index 3b45693f..2613d539 100644
  
      KeyboardHelper.defaultHelper.addDelegate(self)
      UNUserNotificationCenter.current().delegate = self
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Helpers/ExternalAppURLTabHelper.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Helpers/ExternalAppURLTabHelper.swift
+index 10b23492..d7231be7 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Helpers/ExternalAppURLTabHelper.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Helpers/ExternalAppURLTabHelper.swift
+@@ -176,7 +176,7 @@ class ExternalAppURLTabHelper: TabPolicyDecider, @preconcurrency TabObserver {
+       return false
+     }
+ 
+-    if !ProcessInfo.processInfo.isiOSAppOnVisionOS {
++    if #available(iOS 17.4, *), !ProcessInfo.processInfo.isiOSAppOnVisionOS {
+       // Accessing `MarketplaceKitURIScheme` on Vision OS results in a crash
+       if scheme == MarketplaceKitURIScheme {
+         return false
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Helpers/YoutubeQualityTabHelper.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Helpers/YoutubeQualityTabHelper.swift
 index 6f03b98a..0456ce69 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Helpers/YoutubeQualityTabHelper.swift
@@ -829,8 +864,57 @@ index 9eb4c0eb..3b6eee50 100644
    func textView(
      _ textView: UITextView,
      primaryActionFor textItem: UITextItem,
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/NewTabPageViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/NewTabPageViewController.swift
+index d6568e8c..fdb6a602 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/NewTabPageViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/NewTabPageViewController.swift
+@@ -405,10 +405,26 @@ class NewTabPageViewController: UIViewController {
+       }
+     }
+ 
+-    registerForTraitChanges([UITraitVerticalSizeClass.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitVerticalSizeClass.self]) { (self: Self, _) in
++        self.calculateBackgroundCenterPoints()
++      }
++    }
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in
++        self.collectionView.reloadData()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard isViewLoaded, let previousTraitCollection else { return }
++    if traitCollection.verticalSizeClass != previousTraitCollection.verticalSizeClass {
+       self.calculateBackgroundCenterPoints()
+     }
+-    registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in
++    if traitCollection.horizontalSizeClass != previousTraitCollection.horizontalSizeClass {
+       self.collectionView.reloadData()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/NTPDefaultBrowserCalloutProvider.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/NTPDefaultBrowserCalloutProvider.swift
+index 3c7d8033..c1f68b17 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/NTPDefaultBrowserCalloutProvider.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/NTPDefaultBrowserCalloutProvider.swift
+@@ -184,9 +184,8 @@ struct NewTabPageButtonStyle: ButtonStyle {
+         } else {
+           content
+             .background(.thinMaterial, in: .rect(cornerRadius: 16))
+-            .animation(.spring(response: 0.3, dampingFraction: 0.8)) { content in
+-              content.scaleEffect(configuration.isPressed ? 0.95 : 1)
+-            }
++            .scaleEffect(configuration.isPressed ? 0.95 : 1)
++            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: configuration.isPressed)
+         }
+       }
+   }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/StatsSectionProvider.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/StatsSectionProvider.swift
-index d1f09b15..7ea463d1 100644
+index d1f09b15..9511ad14 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/StatsSectionProvider.swift
 +++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/StatsSectionProvider.swift
 @@ -99,7 +99,7 @@ struct StatsNTPWidget: View {
@@ -842,6 +926,18 @@ index d1f09b15..7ea463d1 100644
  
    private struct StatLabeledContentStyle: LabeledContentStyle {
      func makeBody(configuration: Configuration) -> some View {
+@@ -127,9 +127,8 @@ struct StatsNTPWidget: View {
+           } else {
+             content
+               .background(.thinMaterial, in: .rect(cornerRadius: 16))
+-              .animation(.spring(response: 0.3, dampingFraction: 0.8)) { content in
+-                content.scaleEffect(configuration.isPressed ? 0.95 : 1)
+-              }
++              .scaleEffect(configuration.isPressed ? 0.95 : 1)
++              .animation(.spring(response: 0.3, dampingFraction: 0.8), value: configuration.isPressed)
+           }
+         }
+     }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesOverflowSectionProvider.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesOverflowSectionProvider.swift
 index 779b9c5d..f90365b6 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/NewTabPage/Sections/TopSitesOverflowSectionProvider.swift
@@ -1122,6 +1218,259 @@ index e10df016..203d350c 100644
    private var loadingCompletionTask: Task<Void, Error>?
  
    init(
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/SearchContainerViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/SearchContainerViewController.swift
+index e10a44ea..4a3c4e86 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/SearchContainerViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/SearchContainerViewController.swift
+@@ -119,7 +119,9 @@ class SearchContainerViewController: UIViewController {
+ 
+     // Track the view's bottom edge (not the safe area) when the keyboard is down so the bottom-bar
+     // input field's background extends to the bottom of the screen behind the home indicator.
+-    view.keyboardLayoutGuide.usesBottomSafeArea = false
++    if #available(iOS 17, *) {
++      view.keyboardLayoutGuide.usesBottomSafeArea = false
++    }
+ 
+     addChild(searchController)
+     view.addSubview(searchController.view)
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/SearchURLBarInputView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/SearchURLBarInputView.swift
+index 943c9392..7257c9bc 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/SearchURLBarInputView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/SearchURLBarInputView.swift
+@@ -210,7 +210,20 @@ class SearchURLBarInputView: UIView {
+     updateLocationBarRightView(showToolbarActions: true)
+     updateForTraitCollection()
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.updateForTraitCollection()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.updateForTraitCollection()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchActionsCell.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchActionsCell.swift
+index b6aace8b..53e3444e 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchActionsCell.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchActionsCell.swift
+@@ -46,7 +46,20 @@ class SearchActionsCell: UICollectionViewCell, CollectionViewReusable {
+     setTheme()
+     doLayout()
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.setTheme()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.setTheme()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchFindInPageCell.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchFindInPageCell.swift
+index 18d86ffd..57cf8d8c 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchFindInPageCell.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchFindInPageCell.swift
+@@ -65,7 +65,20 @@ class SearchFindInPageCell: UICollectionViewCell, CollectionViewReusable {
+       $0.size.equalTo(20)
+     }
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.setTheme()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.setTheme()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchOnYourDeviceCell.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchOnYourDeviceCell.swift
+index 9cccfa1f..091d79bb 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchOnYourDeviceCell.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchOnYourDeviceCell.swift
+@@ -141,7 +141,20 @@ class SearchOnYourDeviceCell: UICollectionViewCell, CollectionViewReusable {
+       $0.size.equalTo(20.0)
+     }
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.setTheme()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.setTheme()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchSuggestionCell.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchSuggestionCell.swift
+index 53051706..d00d0ea0 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchSuggestionCell.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/Cells/SearchSuggestionCell.swift
+@@ -79,7 +79,20 @@ class SearchSuggestionCell: UICollectionViewCell, CollectionViewReusable {
+ 
+     openButton.addTarget(self, action: #selector(onOpenButtonPressed), for: .touchUpInside)
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.setTheme()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.setTheme()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/SupplementaryViews/SearchSectionHeaderView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/SupplementaryViews/SearchSectionHeaderView.swift
+index 6f71fd90..b3048d01 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/SupplementaryViews/SearchSectionHeaderView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Search/Views/SupplementaryViews/SearchSectionHeaderView.swift
+@@ -26,7 +26,20 @@ class SearchSectionHeaderView: UICollectionReusableView, CollectionViewReusable
+       $0.edges.equalToSuperview()
+     }
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.setTheme()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.setTheme()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/SendTab/SendTabProcessController.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/SendTab/SendTabProcessController.swift
+index 462463ae..2b24e7d0 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/SendTab/SendTabProcessController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/SendTab/SendTabProcessController.swift
+@@ -92,7 +92,20 @@ class SendTabProcessController: SendTabTransitioningController {
+ 
+     changeProcessStatus()
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.updateFont()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard isViewLoaded, let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.updateFont()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/SendTab/SendTabToSelfController.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/SendTab/SendTabToSelfController.swift
+index f4f02ec6..b38a67f3 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/SendTab/SendTabToSelfController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/SendTab/SendTabToSelfController.swift
+@@ -63,10 +63,24 @@ class SendTabToSelfController: SendTabTransitioningController {
+ 
+     updateLayoutConstraints()
+ 
+-    registerForTraitChanges([
+-      UITraitHorizontalSizeClass.self,
+-      UITraitVerticalSizeClass.self,
+-    ]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([
++        UITraitHorizontalSizeClass.self,
++        UITraitVerticalSizeClass.self,
++      ]) { (self: Self, _) in
++        self.updateLayoutConstraints()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard isViewLoaded, let previousTraitCollection else { return }
++    if
++      traitCollection.horizontalSizeClass != previousTraitCollection.horizontalSizeClass
++        || traitCollection.verticalSizeClass != previousTraitCollection.verticalSizeClass
++    {
+       self.updateLayoutConstraints()
+     }
+   }
+@@ -252,7 +266,21 @@ class SendTabToSelfContentHeaderFooterView: UITableViewHeaderFooterView, TableVi
+     updateFont()
+     updateLayoutConstraints()
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.updateFont()
++        self.updateLayoutConstraints()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.updateFont()
+       self.updateLayoutConstraints()
+     }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/Synced/SyncedTabsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/Synced/SyncedTabsView.swift
 index 6a8f5a05..c9c1b51c 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/Synced/SyncedTabsView.swift
@@ -1225,8 +1574,59 @@ index 6a8f5a05..c9c1b51c 100644
        Label {
          Text(Strings.OpenTabs.noSyncSessionPlaceHolderViewTitle)
            .foregroundStyle(Color(braveSystemName: .textSecondary))
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabBar/TabBarCell.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabBar/TabBarCell.swift
+index 44bf0a9d..93765e30 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabBar/TabBarCell.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabBar/TabBarCell.swift
+@@ -79,7 +79,20 @@ class TabBarCell: UICollectionViewCell {
+ 
+     isSelected = false
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.updateFont()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.updateFont()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabBar/TabsBarViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabBar/TabsBarViewController.swift
+index d8024c70..e8403db6 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabBar/TabsBarViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabBar/TabsBarViewController.swift
+@@ -101,7 +101,19 @@ class TabsBarViewController: UIViewController {
+         self.updateColors()
+       })
+ 
+-    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
++        // Updates overflow colors which use CGColor's
++        self.overflowIndicators()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard isViewLoaded, let previousTraitCollection else { return }
++    if traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle {
+       // Updates overflow colors which use CGColor's
+       self.overflowIndicators()
+     }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridItemView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridItemView.swift
-index 37d89353..868ae263 100644
+index 37d89353..8686203c 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridItemView.swift
 +++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridItemView.swift
 @@ -4,26 +4,25 @@
@@ -1274,6 +1674,31 @@ index 37d89353..868ae263 100644
    var actionHandler: (Action) -> Void
  
    var browserColors: BrowserColors {
+@@ -165,9 +164,9 @@ struct TabGridItemView: View {
+         borderShape
+       }
+     }
+-    .animation(.default) { content in
+-      content
+-        .background(
++    .background {
++      ContainerRelativeShape()
++        .fill(
+           Color(uiColor: browserColors.tabSwitcherCellBackground)
+             .shadow(
+               .drop(
+@@ -178,9 +177,9 @@ struct TabGridItemView: View {
+                 y: 1
+               )
+             )
+-            .shadow(.drop(color: Color(braveSystemName: .elevationPrimary), radius: 0, x: 0, y: 1)),
+-          in: .containerRelative
++            .shadow(.drop(color: Color(braveSystemName: .elevationPrimary), radius: 0, x: 0, y: 1))
+         )
++        .animation(.default, value: viewModel.swipeToDeleteGestureState != nil)
+     }
+     .containerShape(.rect(cornerRadius: 16, style: .continuous))
+     .dynamicTypeSize(.xSmall..<DynamicTypeSize.accessibility1)
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridPrivateTabsSettingsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridPrivateTabsSettingsView.swift
 index 067052da..48e2d4f5 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridPrivateTabsSettingsView.swift
@@ -1288,7 +1713,7 @@ index 067052da..48e2d4f5 100644
    @State private var context: LAContext = .init()
    @Environment(\.dismiss) private var dismiss
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift
-index 42d6bd0e..71fda1a0 100644
+index 42d6bd0e..b0e5404d 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift
 +++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift
 @@ -57,7 +57,7 @@ class TabGridHostingController: UIHostingController<TabGridView> {
@@ -1300,7 +1725,22 @@ index 42d6bd0e..71fda1a0 100644
    var containerView: TabGridContainerView
    var didAddTab: () -> Void
  
-@@ -196,10 +196,10 @@ struct TabGridView: View {
+@@ -133,7 +133,13 @@ struct TabGridView: View {
+             }
+             .scrollBounceBehavior(.basedOnSize)
+           }
+-          .safeAreaPadding(insets)
++          .osAvailabilityModifiers {
++            if #available(iOS 17, *) {
++              $0.safeAreaPadding(insets)
++            } else {
++              $0.padding(insets)
++            }
++          }
+           .transition(.opacity)
+         }
+       } else {
+@@ -196,10 +202,10 @@ struct TabGridView: View {
        VStack(spacing: 12) {
          if editMode == .active {
            editModeHeaderBar
@@ -1313,7 +1753,7 @@ index 42d6bd0e..71fda1a0 100644
          }
        }
        .padding(.horizontal, 16)
-@@ -220,14 +220,14 @@ struct TabGridView: View {
+@@ -220,14 +226,14 @@ struct TabGridView: View {
              footerBar
            }
          }
@@ -1330,7 +1770,7 @@ index 42d6bd0e..71fda1a0 100644
        // Reset the bottom inset since we hide the footer when searching
        if newValue {
          insets.bottom = 0
-@@ -385,7 +385,7 @@ struct TabGridView: View {
+@@ -385,7 +391,7 @@ struct TabGridView: View {
      HStack(spacing: 12) {
        if !viewModel.isSearching {
          moreMenu
@@ -1339,7 +1779,7 @@ index 42d6bd0e..71fda1a0 100644
        }
        if !isSearchBarHidden {
          TabGridSearchBar(
-@@ -399,7 +399,7 @@ struct TabGridView: View {
+@@ -399,7 +405,7 @@ struct TabGridView: View {
        }
        if !viewModel.isSearching, !viewModel.tabs.isEmpty {
          shredMenu
@@ -1348,6 +1788,26 @@ index 42d6bd0e..71fda1a0 100644
        }
      }
      .animation(.toolbarsSizeAnimation, value: viewModel.isSearching)
+@@ -737,11 +743,14 @@ private struct TabGridLegacyAddTabButtonStyle: ButtonStyle {
+       .foregroundStyle(Color(braveSystemName: isEnabled ? .iconDefault : .textDisabled))
+       .background {
+         if isEnabled {
+-          Color(braveSystemName: .containerBackground)
+-            .mix(
+-              with: Color(braveSystemName: .fixedForeground),
+-              by: configuration.isPressed ? 0.1 : 0
+-            )
++          let background = Color(braveSystemName: .containerBackground)
++          let highlight = Color(braveSystemName: .fixedForeground)
++          let amount = configuration.isPressed ? 0.1 : 0
++          if #available(iOS 18, *) {
++            background.mix(with: highlight, by: amount)
++          } else {
++            background.overlay(highlight.opacity(amount))
++          }
+         } else {
+           Color(braveSystemName: .iconDefault).opacity(0.07)
+         }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridViewModel.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridViewModel.swift
 index a48850ff..a755fa2b 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridViewModel.swift
@@ -1471,6 +1931,40 @@ index d4c9dc4b..3a4fb19c 100644
    private func setupAccessibility() {
      backButton.accessibilityIdentifier = "TabToolbar.backButton"
      forwardButton.accessibilityIdentifier = "TabToolbar.forwardButton"
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/Menu/EmptyStateOverlayView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/Menu/EmptyStateOverlayView.swift
+index 120e7055..c5fa314d 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/Menu/EmptyStateOverlayView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/Menu/EmptyStateOverlayView.swift
+@@ -84,10 +84,25 @@ class EmptyStateOverlayView: UIView {
+ 
+     updateFont()
+ 
+-    registerForTraitChanges([
+-      UITraitVerticalSizeClass.self,
+-      UITraitPreferredContentSizeCategory.self,
+-    ]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([
++        UITraitVerticalSizeClass.self,
++        UITraitPreferredContentSizeCategory.self,
++      ]) { (self: Self, _) in
++        self.doLayout(details: self.overlayDetails)
++        self.updateFont()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.verticalSizeClass != previousTraitCollection.verticalSizeClass
++        || traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.doLayout(details: self.overlayDetails)
+       self.updateFont()
+     }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/Menu/History/HistoryView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/Menu/History/HistoryView.swift
 index 6d680f8f..7dcf06f0 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/Menu/History/HistoryView.swift
@@ -1644,6 +2138,92 @@ index c4461eff..2bc5849d 100644
      }
    }
  
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/PlaylistURLBarButton.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/PlaylistURLBarButton.swift
+index 4cdf023f..6322fa6b 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/PlaylistURLBarButton.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/PlaylistURLBarButton.swift
+@@ -181,7 +181,20 @@ class PlaylistURLBarButton: UIButton {
+ 
+     updateForTraitCollection()
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.updateForTraitCollection()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.updateForTraitCollection()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/ReaderModeButton.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/ReaderModeButton.swift
+index 0b999dcb..ecae92b0 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/ReaderModeButton.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/ReaderModeButton.swift
+@@ -26,7 +26,20 @@ class ReaderModeButton: UIButton {
+     self.configuration = configuration
+     updateIconSize()
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.updateIconSize()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.updateIconSize()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TabLocationView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TabLocationView.swift
+index 71f1c6a9..f92b32ff 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TabLocationView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TabLocationView.swift
+@@ -431,10 +431,25 @@ class TabLocationView: UIView {
+     updateForTraitCollection()
+     updateColors()
+ 
+-    registerForTraitChanges([
+-      UITraitPreferredContentSizeCategory.self,
+-      UITraitUserInterfaceStyle.self,
+-    ]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([
++        UITraitPreferredContentSizeCategory.self,
++        UITraitUserInterfaceStyle.self,
++      ]) { (self: Self, _) in
++        self.updateForTraitCollection()
++        self.updateColors()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++        || traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle
++    {
+       self.updateForTraitCollection()
+       self.updateColors()
+     }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TopToolbarView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TopToolbarView.swift
 index 8ebc27a0..1da67f54 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TopToolbarView.swift
@@ -1712,6 +2292,58 @@ index 8ebc27a0..1da67f54 100644
    private func updateProgressBar(_ progress: Float) {
      locationView.progressBar.alpha = 1
      locationView.progressBar.isHidden = false
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TranslateURLBarButton.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TranslateURLBarButton.swift
+index 65ef683e..f24b0015 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TranslateURLBarButton.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/TranslateURLBarButton.swift
+@@ -32,7 +32,20 @@ class TranslateURLBarButton: UIButton {
+     self.configuration = configuration
+     updateIconSize()
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.updateIconSize()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.updateIconSize()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/WalletURLBarButton.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/WalletURLBarButton.swift
+index fb35d54e..b0bf6721 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/WalletURLBarButton.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/UrlBar/WalletURLBarButton.swift
+@@ -50,7 +50,20 @@ class WalletURLBarButton: UIButton {
+ 
+     updateIconSize()
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.updateIconSize()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.updateIconSize()
+     }
+   }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/TopSitesViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/TopSitesViewController.swift
 index f1d40d97..731dd369 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/TopSitesViewController.swift
@@ -1752,6 +2384,143 @@ index f1d40d97..731dd369 100644
 -    }
    }
  }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/Cells/TopSitesCollectionViewCell.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/Cells/TopSitesCollectionViewCell.swift
+index 756d1a4b..53fa9589 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/Cells/TopSitesCollectionViewCell.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/Cells/TopSitesCollectionViewCell.swift
+@@ -50,10 +50,24 @@ class TopSitesCollectionViewCell: UICollectionViewCell, CollectionViewReusable {
+ 
+     addInteraction(UIPointerInteraction(delegate: self))
+ 
+-    registerForTraitChanges([
+-      UITraitUserInterfaceStyle.self,
+-      UITraitPreferredContentSizeCategory.self,
+-    ]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([
++        UITraitUserInterfaceStyle.self,
++        UITraitPreferredContentSizeCategory.self,
++      ]) { (self: Self, _) in
++        self.setTheme()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle
++        || traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.setTheme()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/Cells/TopSitesRecentSearchCell.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/Cells/TopSitesRecentSearchCell.swift
+index d3499e1d..44ebc8ea 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/Cells/TopSitesRecentSearchCell.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/Cells/TopSitesRecentSearchCell.swift
+@@ -59,7 +59,20 @@ class TopSitesRecentSearchCell: UICollectionViewCell, CollectionViewReusable {
+ 
+     openButton.addTarget(self, action: #selector(onOpenButtonPressed(_:)), for: .touchUpInside)
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.setTheme()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.setTheme()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesHeaderView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesHeaderView.swift
+index 1545222d..fefa279f 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesHeaderView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesHeaderView.swift
+@@ -27,7 +27,20 @@ class TopSitesHeaderView: UICollectionReusableView {
+       $0.edges.equalToSuperview()
+     }
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.setTheme()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.setTheme()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesRecentSearchFooterView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesRecentSearchFooterView.swift
+index 4232972d..e7120179 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesRecentSearchFooterView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesRecentSearchFooterView.swift
+@@ -27,7 +27,20 @@ class TopSitesRecentSearchFooterView: UICollectionReusableView {
+       $0.bottom.equalToSuperview().inset(24)
+     }
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.setTheme()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.setTheme()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesRecentSearchHeaderView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesRecentSearchHeaderView.swift
+index 33649aff..6126cbf9 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesRecentSearchHeaderView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/TopSites/Views/SupplementaryViews/TopSitesRecentSearchHeaderView.swift
+@@ -24,7 +24,20 @@ class TopSitesRecentSearchHeaderView: UICollectionReusableView {
+     setTheme()
+     doLayout()
+ 
+-    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
++        self.setTheme()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.setTheme()
+     }
+   }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Passcode/WindowProtection.swift b/ios/brave-ios/Sources/Brave/Frontend/Passcode/WindowProtection.swift
 index c2518250..29494864 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Passcode/WindowProtection.swift
@@ -1779,6 +2548,30 @@ index c2518250..29494864 100644
  
      var body: some View {
        VStack(spacing: 48) {
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Reader/ReaderModeStyleViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Reader/ReaderModeStyleViewController.swift
+index ef72530a..cd149bbf 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Reader/ReaderModeStyleViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Reader/ReaderModeStyleViewController.swift
+@@ -189,7 +189,18 @@ class ReaderModeStyleViewController: UIViewController {
+     selectTheme(readerModeStyle.theme)
+     slider.value = Float(UIScreen.main.brightness)
+ 
+-    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
++        self.view.backgroundColor = UX.fontTypeRowBackground
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard isViewLoaded, let previousTraitCollection else { return }
++    if traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle {
+       self.view.backgroundColor = UX.fontTypeRowBackground
+     }
+   }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/Debug/RewardsInternals/QA/RewardsDebugSettingsViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/Debug/RewardsInternals/QA/RewardsDebugSettingsViewController.swift
 index 7117ce7e..e2d30f30 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Settings/Debug/RewardsInternals/QA/RewardsDebugSettingsViewController.swift
@@ -1883,6 +2676,30 @@ index a523e576..c6ed2ad6 100644
        dismiss()
      }
      .navigationTitle(Strings.ShortcutButton.shortcutButtonTitle)
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/CustomEngines/CustomEngineViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/CustomEngines/CustomEngineViewController.swift
+index 962889cd..c5f4cc43 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/CustomEngines/CustomEngineViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/CustomEngines/CustomEngineViewController.swift
+@@ -149,7 +149,18 @@ class CustomEngineViewController: UIViewController {
+ 
+     doneButtonStatus = customEngineActionType == .add ? .enabled : .disabled
+ 
+-    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
++        self.setTheme()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard isViewLoaded, let previousTraitCollection else { return }
++    if traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle {
+       self.setTheme()
+     }
+   }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/CustomSearchEngineForm.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/CustomSearchEngineForm.swift
 index 56240cb1..c9d285ec 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Settings/General/SearchEngines/CustomSearchEngineForm.swift
@@ -1959,6 +2776,23 @@ index 7adb4b29..9186bcb3 100644
              // Setting the value in settings dismisses any opt-in.
              Preferences.Search.shouldShowRecentSearchesOptIn.value = false
            }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/SettingsViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/SettingsViewController.swift
+index cdc2ea68..a1ac3b8f 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Settings/SettingsViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Settings/SettingsViewController.swift
+@@ -1817,8 +1817,10 @@ private class AppIconCell: UITableViewCell, Cell {
+     content.imageProperties.cornerRadius = 6
+     let scaledValue = UIFontMetrics.default.scaledValue(for: 24)
+     content.imageProperties.maximumSize = .init(width: scaledValue, height: scaledValue)
+-    content.imageProperties.strokeColor = UIColor(white: 0, alpha: 0.1)
+-    content.imageProperties.strokeWidth = 1
++    if #available(iOS 18, *) {
++      content.imageProperties.strokeColor = UIColor(white: 0, alpha: 0.1)
++      content.imageProperties.strokeWidth = 1
++    }
+     contentConfiguration = content
+     accessoryType = .disclosureIndicator
+   }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Settings/Tabs/PrivateTabsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Settings/Tabs/PrivateTabsView.swift
 index 30f98302..732918ab 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Settings/Tabs/PrivateTabsView.swift
@@ -2003,6 +2837,193 @@ index d389bb48..7db1591f 100644
            actionCallback(.changedShieldSettings)
          }
        }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncCameraView.swift b/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncCameraView.swift
+index 8437843f..32ddc2f1 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncCameraView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncCameraView.swift
+@@ -28,7 +28,7 @@ class SyncCameraView: UIView, AVCaptureMetadataOutputObjectsDelegate {
+     return button
+   }()
+ 
+-  private var captureDeviceRotationCoordinator: AVCaptureDevice.RotationCoordinator?
++  private var captureDeviceRotationCoordinator: AnyObject?
+ 
+   var scanCallback: ((_ data: String) -> Void)?
+ 
+@@ -131,7 +131,12 @@ class SyncCameraView: UIView, AVCaptureMetadataOutputObjectsDelegate {
+     videoPreviewLayer?.frame = layer.bounds
+     layer.addSublayer(videoPreviewLayer!)
+ 
+-    captureDeviceRotationCoordinator = .init(device: captureDevice, previewLayer: videoPreviewLayer)
++    if #available(iOS 17, *) {
++      captureDeviceRotationCoordinator = AVCaptureDevice.RotationCoordinator(
++        device: captureDevice,
++        previewLayer: videoPreviewLayer
++      )
++    }
+ 
+     startRunning()
+     bringSubviewToFront(cameraOverlayView)
+@@ -208,7 +213,27 @@ class SyncCameraView: UIView, AVCaptureMetadataOutputObjectsDelegate {
+   }
+ 
+   func updateCameraOrientation() {
+-    videoPreviewLayer?.connection?.videoRotationAngle =
+-      captureDeviceRotationCoordinator?.videoRotationAngleForHorizonLevelPreview ?? 0
++    guard let connection = videoPreviewLayer?.connection else { return }
++    if #available(iOS 17, *) {
++      if let coordinator = captureDeviceRotationCoordinator as? AVCaptureDevice.RotationCoordinator {
++        let angle = coordinator.videoRotationAngleForHorizonLevelPreview
++        if connection.isVideoRotationAngleSupported(angle) {
++          connection.videoRotationAngle = angle
++        }
++      }
++    } else if connection.isVideoOrientationSupported {
++      switch window?.windowScene?.interfaceOrientation {
++      case .portrait:
++        connection.videoOrientation = .portrait
++      case .portraitUpsideDown:
++        connection.videoOrientation = .portraitUpsideDown
++      case .landscapeLeft:
++        connection.videoOrientation = .landscapeLeft
++      case .landscapeRight:
++        connection.videoOrientation = .landscapeRight
++      default:
++        break
++      }
++    }
+   }
+ }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncCodewordsView.swift b/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncCodewordsView.swift
+index 48d7b007..4d7f4a5f 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncCodewordsView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncCodewordsView.swift
+@@ -12,7 +12,9 @@ class SyncCodewordsView: UIView, UITextViewDelegate {
+     let textView = UITextView()
+     textView.autocapitalizationType = .none
+     textView.autocorrectionType = .yes
+-    textView.inlinePredictionType = .no
++    if #available(iOS 17, *) {
++      textView.inlinePredictionType = .no
++    }
+     textView.font = UIFont.systemFont(ofSize: 18, weight: UIFont.Weight.medium)
+     textView.textColor = UIColor(braveSystemName: .textPrimary)
+     textView.backgroundColor = UIColor(braveSystemName: .containerBackground)
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncPairWordsViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncPairWordsViewController.swift
+index 18f8339d..e35d1da0 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncPairWordsViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Sync/SyncPairWordsViewController.swift
+@@ -93,7 +93,18 @@ class SyncPairWordsViewController: SyncViewController {
+ 
+     edgesForExtendedLayout = UIRectEdge()
+ 
+-    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
++        self.containerView.layer.shadowColor = UIColor(braveSystemName: .dividerStrong).cgColor
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard isViewLoaded, let previousTraitCollection else { return }
++    if traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle {
+       self.containerView.layer.shadowColor = UIColor(braveSystemName: .dividerStrong).cgColor
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Widgets/BottomSheetViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Widgets/BottomSheetViewController.swift
+index 45d0b312..9b6bb4be 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Widgets/BottomSheetViewController.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Widgets/BottomSheetViewController.swift
+@@ -143,10 +143,24 @@ class BottomSheetViewController: UIViewController {
+ 
+     makeConstraints()
+ 
+-    registerForTraitChanges([
+-      UITraitHorizontalSizeClass.self,
+-      UITraitUserInterfaceIdiom.self,
+-    ]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([
++        UITraitHorizontalSizeClass.self,
++        UITraitUserInterfaceIdiom.self,
++      ]) { (self: Self, _) in
++        self.view.setNeedsUpdateConstraints()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard isViewLoaded, let previousTraitCollection else { return }
++    if
++      traitCollection.horizontalSizeClass != previousTraitCollection.horizontalSizeClass
++        || traitCollection.userInterfaceIdiom != previousTraitCollection.userInterfaceIdiom
++    {
+       self.view.setNeedsUpdateConstraints()
+     }
+   }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Widgets/SnackBar.swift b/ios/brave-ios/Sources/Brave/Frontend/Widgets/SnackBar.swift
+index 10fcfd68..00122657 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Widgets/SnackBar.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Widgets/SnackBar.swift
+@@ -147,7 +147,19 @@ class SnackBar: UIView {
+     layer.cornerCurve = .continuous
+     clipsToBounds = true
+ 
+-    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
++        self.layer.borderColor =
++          UIColor(braveSystemName: .dividerStrong).resolvedColor(with: self.traitCollection).cgColor
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle {
+       self.layer.borderColor =
+         UIColor(braveSystemName: .dividerStrong).resolvedColor(with: self.traitCollection).cgColor
+     }
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Widgets/TabsButton.swift b/ios/brave-ios/Sources/Brave/Frontend/Widgets/TabsButton.swift
+index 3a50432c..2824ac56 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Widgets/TabsButton.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Widgets/TabsButton.swift
+@@ -47,10 +47,24 @@ class TabsButton: UIButton {
+     }
+     updateForTraitCollectionAndBrowserColors()
+ 
+-    registerForTraitChanges([
+-      UITraitUserInterfaceStyle.self,
+-      UITraitPreferredContentSizeCategory.self,
+-    ]) { (self: Self, _) in
++    if #available(iOS 17, *) {
++      registerForTraitChanges([
++        UITraitUserInterfaceStyle.self,
++        UITraitPreferredContentSizeCategory.self,
++      ]) { (self: Self, _) in
++        self.updateForTraitCollectionAndBrowserColors()
++      }
++    }
++  }
++
++  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++    super.traitCollectionDidChange(previousTraitCollection)
++    if #available(iOS 17, *) { return }
++    guard let previousTraitCollection else { return }
++    if
++      traitCollection.userInterfaceStyle != previousTraitCollection.userInterfaceStyle
++        || traitCollection.preferredContentSizeCategory != previousTraitCollection.preferredContentSizeCategory
++    {
+       self.updateForTraitCollectionAndBrowserColors()
+     }
+   }
 diff --git a/ios/brave-ios/Sources/Brave/Helpers/DefaultBrowserHelper.swift b/ios/brave-ios/Sources/Brave/Helpers/DefaultBrowserHelper.swift
 index d5ddabd0..6e3826fc 100644
 --- a/ios/brave-ios/Sources/Brave/Helpers/DefaultBrowserHelper.swift
