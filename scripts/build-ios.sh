@@ -93,21 +93,40 @@ native_products_ready() {
 
 # These Swift sources compile in Xcode and are not inputs to BraveCore's GN build.
 native_stamp="$native_output/.brave-ios16-native-fingerprint"
-native_fingerprint="$({
-  set -e
-  git rev-parse HEAD
-  git -C "$build_root/src" rev-parse HEAD
-  xcodebuild -version
-  xcrun --sdk iphoneos --show-sdk-build-version
-  node --version
-  pnpm --version
-  git diff --binary HEAD -- . \
-    ':(exclude,glob)ios/brave-ios/Sources/**/*.swift' \
-    ':(exclude,glob)ios/brave-ios/App/**/*.swift'
-  shasum -a 256 "$workspace/patches/chromium-ios16.patch" "$workspace/scripts/build-ios.sh"
-} | shasum -a 256 | cut -d ' ' -f 1)"
+native_fingerprint_for_script() {
+  {
+    set -e
+    git rev-parse HEAD
+    git -C "$build_root/src" rev-parse HEAD
+    xcodebuild -version
+    xcrun --sdk iphoneos --show-sdk-build-version
+    node --version
+    pnpm --version
+    git diff --binary HEAD -- . \
+      ':(exclude,glob)ios/brave-ios/Sources/**/*.swift' \
+      ':(exclude,glob)ios/brave-ios/App/**/*.swift'
+    shasum -a 256 "$workspace/patches/chromium-ios16.patch"
+    printf '%s  %s\n' "$1" "$workspace/scripts/build-ios.sh"
+  } | shasum -a 256 | cut -d ' ' -f 1
+}
 
-if [[ -f "$native_stamp" && "$(cat "$native_stamp")" == "$native_fingerprint" ]] && native_products_ready; then
+script_hash="$(shasum -a 256 "$workspace/scripts/build-ios.sh" | cut -d ' ' -f 1)"
+native_fingerprint="$(native_fingerprint_for_script "$script_hash")"
+cached_fingerprint=""
+if [[ -s "$native_stamp" ]] && native_products_ready; then
+  cached_fingerprint="$(cat "$native_stamp")"
+  # Migrate caches from a reviewed script revision with identical native inputs.
+  if [[ "$cached_fingerprint" != "$native_fingerprint" &&
+        "$script_hash" == "${BRAVE_IOS_COMPATIBLE_BUILD_SCRIPT_HASH:-}" &&
+        -n "${BRAVE_IOS_PREVIOUS_BUILD_SCRIPT_HASH:-}" ]]; then
+    previous_fingerprint="$(native_fingerprint_for_script "$BRAVE_IOS_PREVIOUS_BUILD_SCRIPT_HASH")"
+    if [[ "$cached_fingerprint" == "$previous_fingerprint" ]]; then
+      cached_fingerprint="$native_fingerprint"
+    fi
+  fi
+fi
+
+if [[ "$cached_fingerprint" == "$native_fingerprint" ]]; then
   echo "[build] Reusing completed arm64 iOS 16.4 BraveCore frameworks"
 else
   if [[ -f "$native_stamp" ]]; then
@@ -117,8 +136,8 @@ else
   pnpm run build Release --target_os=ios --target_arch=arm64 \
     --target_environment=device --ninja k:0
   native_products_ready
-  printf '%s\n' "$native_fingerprint" > "$native_stamp"
 fi
+printf '%s\n' "$native_fingerprint" > "$native_stamp"
 node build/commands/scripts/iosCommands.js ios_update_current_link Release \
   --target_arch arm64 --target_environment device
 
@@ -152,7 +171,7 @@ test "$app_id" = com.brave.ios.browser.ios16backport
 test ! -e "$app/PlugIns/AutoFillProvider.appex"
 
 for binary in "$app/Client" "$app/Frameworks/BraveCore.framework/BraveCore"; do
-  xcrun lipo -verify_arch arm64 "$binary"
+  xcrun lipo "$binary" -verify_arch arm64
   details="$(xcrun vtool -arch arm64 -show-build "$binary")"
   printf '%s\n' "$details"
   minimum="$(printf '%s\n' "$details" | awk '$1 == "minos" { print $2 }')"

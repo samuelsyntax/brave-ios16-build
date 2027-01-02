@@ -28,6 +28,9 @@ jobs:
         id: build
         env:
           BRAVE_IOS_LEAN_BUILD: "true"
+          # Preserve the completed native cache across the IPA validation fix.
+          BRAVE_IOS_PREVIOUS_BUILD_SCRIPT_HASH: df2aefea6802d8bb8f63e66b8ccaab3a26f2bfdfab71dec791bb1c19f468bde3
+          BRAVE_IOS_COMPATIBLE_BUILD_SCRIPT_HASH: 0c07130c70429d42fd7240625eb713e32fd43d55933fa82969fce07bc770c950
         run: bash scripts/build-ios.sh
       - name: Keep the IPA and build logs
         if: always()
