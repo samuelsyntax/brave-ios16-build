@@ -2534,7 +2534,7 @@ index 33649aff..6126cbf9 100644
      }
    }
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Passcode/WindowProtection.swift b/ios/brave-ios/Sources/Brave/Frontend/Passcode/WindowProtection.swift
-index c2518250..29494864 100644
+index c2518250..31f7cc50 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Passcode/WindowProtection.swift
 +++ b/ios/brave-ios/Sources/Brave/Frontend/Passcode/WindowProtection.swift
 @@ -20,10 +20,9 @@ public enum AuthViewType {
@@ -2560,6 +2560,18 @@ index c2518250..29494864 100644
  
      var body: some View {
        VStack(spacing: 48) {
+@@ -131,7 +130,10 @@ public class WindowProtection {
+   }
+ 
+   private var isSystemLockEnabled: Bool {
+-    windowScene.systemProtectionManager?.isUserAuthenticationEnabled == true
++    if #available(iOS 18, *) {
++      return windowScene.systemProtectionManager?.isUserAuthenticationEnabled == true
++    }
++    return false
+   }
+ 
+   public init(windowScene: UIWindowScene) {
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Reader/ReaderModeStyleViewController.swift b/ios/brave-ios/Sources/Brave/Frontend/Reader/ReaderModeStyleViewController.swift
 index ef72530a..cd149bbf 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Reader/ReaderModeStyleViewController.swift
