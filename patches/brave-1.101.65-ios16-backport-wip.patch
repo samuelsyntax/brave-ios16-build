@@ -985,6 +985,19 @@ index d4c9dc4b..3a4fb19c 100644
    private func setupAccessibility() {
      backButton.accessibilityIdentifier = "TabToolbar.backButton"
      forwardButton.accessibilityIdentifier = "TabToolbar.forwardButton"
+diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/Menu/History/HistoryView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/Menu/History/HistoryView.swift
+index 6d680f8f..7dcf06f0 100644
+--- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/Menu/History/HistoryView.swift
++++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BottomToolbar/Menu/History/HistoryView.swift
+@@ -258,7 +258,7 @@ struct HistoryView: View {
+         prompt: Strings.History.historySearchBarTitle
+       )
+     }
+-    .onChange(of: searchText) { [weak model] _, searchText in
++    .onChange(of: searchText) { [weak model] searchText in
+       self.timer?.invalidate()
+       self.timer = Timer.scheduledTimer(
+         withTimeInterval: 0.1,
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BrowserToolbarState.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BrowserToolbarState.swift
 index 935aae0a..84d07996 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Toolbars/BrowserToolbarState.swift
@@ -1677,6 +1690,19 @@ index af98f489..ae93cc67 100644
          action(.changedShieldSettings)
        }
  
+diff --git a/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveLoadingStyle.swift b/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveLoadingStyle.swift
+index 417def88..8bd07913 100644
+--- a/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveLoadingStyle.swift
++++ b/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveLoadingStyle.swift
+@@ -72,7 +72,7 @@ public struct BraveProgressStyleDots: ProgressViewStyle {
+           .frame(width: 8.0, height: 8.0)
+           .scaleEffect(phase == 2 ? 1.0 : 0.5)
+       }
+-      .onChange(of: date) { (_, date: Date) in
++      .onChange(of: date) { _ in
+         phase = (phase + 1) % maxPhase
+       }
+     }
 diff --git a/ios/brave-ios/Sources/BraveUI/SwiftUI/ToggleView.swift b/ios/brave-ios/Sources/BraveUI/SwiftUI/ToggleView.swift
 index af93721b..46f790ad 100644
 --- a/ios/brave-ios/Sources/BraveUI/SwiftUI/ToggleView.swift
@@ -2565,10 +2591,34 @@ index bb1ffcec..15e8bfcd 100644
    }
  }
 diff --git a/ios/brave-ios/Sources/UserAgent/UserAgentOverrideView.swift b/ios/brave-ios/Sources/UserAgent/UserAgentOverrideView.swift
-index fa9bc355..3a5aa6a1 100644
+index fa9bc355..6f64aa8f 100644
 --- a/ios/brave-ios/Sources/UserAgent/UserAgentOverrideView.swift
 +++ b/ios/brave-ios/Sources/UserAgent/UserAgentOverrideView.swift
-@@ -186,7 +186,7 @@ public struct UserAgentOverrideView: View {
+@@ -170,23 +170,20 @@ public struct UserAgentOverrideView: View {
+               }
+             }
+           )
+-          .onChange(
+-            of: userAgentOverride,
+-            { _, userAgentOverride in
+-              if userAgentOverride == .custom {
+-                // focus the text editor when user selects custom
+-                self.isTextEditorFocused = true
+-              } else {
+-                // update the TextEditor if user picks non-custom user agent
+-                self.userAgent.value = userAgentOverride.userAgent ?? ""
+-              }
++          .onChange(of: userAgentOverride) { userAgentOverride in
++            if userAgentOverride == .custom {
++              // focus the text editor when user selects custom
++              self.isTextEditorFocused = true
++            } else {
++              // update the TextEditor if user picks non-custom user agent
++              self.userAgent.value = userAgentOverride.userAgent ?? ""
+             }
+-          )
++          }
+           if userAgentOverride != .none {
              TextEditor(text: $userAgent.value)
                .focused($isTextEditorFocused)
                .frame(height: 300)
