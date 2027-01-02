@@ -1023,7 +1023,7 @@ index 067052da..48e2d4f5 100644
    @State private var context: LAContext = .init()
    @Environment(\.dismiss) private var dismiss
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift
-index 42d6bd0e..72b7963c 100644
+index 42d6bd0e..71fda1a0 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift
 +++ b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridView.swift
 @@ -57,7 +57,7 @@ class TabGridHostingController: UIHostingController<TabGridView> {
@@ -1035,7 +1035,28 @@ index 42d6bd0e..72b7963c 100644
    var containerView: TabGridContainerView
    var didAddTab: () -> Void
  
-@@ -227,7 +227,7 @@ struct TabGridView: View {
+@@ -196,10 +196,10 @@ struct TabGridView: View {
+       VStack(spacing: 12) {
+         if editMode == .active {
+           editModeHeaderBar
+-            .transition(.blurReplace)
++            .transition(.braveBlurReplace)
+         } else {
+           headerBar
+-            .transition(.blurReplace.animation(.default))
++            .transition(.braveBlurReplace.animation(.default))
+         }
+       }
+       .padding(.horizontal, 16)
+@@ -220,14 +220,14 @@ struct TabGridView: View {
+             footerBar
+           }
+         }
+-        .transition(.blurReplace)
++        .transition(.braveBlurReplace)
+       }
+       .onGeometryChange(for: CGFloat.self, of: \.size.height) {
+         insets.bottom = $0
        }
        .contentShape(.rect)  // Dont trigger background tap from tapping empty area
      }
@@ -1044,6 +1065,24 @@ index 42d6bd0e..72b7963c 100644
        // Reset the bottom inset since we hide the footer when searching
        if newValue {
          insets.bottom = 0
+@@ -385,7 +385,7 @@ struct TabGridView: View {
+     HStack(spacing: 12) {
+       if !viewModel.isSearching {
+         moreMenu
+-          .transition(.blurReplace)
++          .transition(.braveBlurReplace)
+       }
+       if !isSearchBarHidden {
+         TabGridSearchBar(
+@@ -399,7 +399,7 @@ struct TabGridView: View {
+       }
+       if !viewModel.isSearching, !viewModel.tabs.isEmpty {
+         shredMenu
+-          .transition(.blurReplace)
++          .transition(.braveBlurReplace)
+       }
+     }
+     .animation(.toolbarsSizeAnimation, value: viewModel.isSearching)
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridViewModel.swift b/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridViewModel.swift
 index a48850ff..a755fa2b 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Browser/Tabs/TabGrid/TabGridViewModel.swift
@@ -2368,9 +2407,18 @@ index 0cbf6f95..ee1e4b4f 100644
        }
      }
 diff --git a/ios/brave-ios/Sources/BrowserMenu/BrowserMenu.swift b/ios/brave-ios/Sources/BrowserMenu/BrowserMenu.swift
-index 50a2ee3b..78df5089 100644
+index 50a2ee3b..cf0f7cf1 100644
 --- a/ios/brave-ios/Sources/BrowserMenu/BrowserMenu.swift
 +++ b/ios/brave-ios/Sources/BrowserMenu/BrowserMenu.swift
+@@ -119,7 +119,7 @@ public struct BrowserMenu: View {
+           .buttonStyle(MenuRowButtonStyle())
+           .background(Color(braveSystemName: .schemesSurfaceBright))
+           .clipShape(.rect(cornerRadius: 14, style: .continuous))
+-          .transition(.blurReplace)
++          .transition(.braveBlurReplace)
+         }
+         Button {
+           handlePresentation(.settings)
 @@ -158,7 +158,7 @@ public struct BrowserMenu: View {
            }
        }
@@ -2380,6 +2428,24 @@ index 50a2ee3b..78df5089 100644
        if newValue {
          onShowAllActions?()
        }
+@@ -187,7 +187,7 @@ private struct QuickActionsView: View {
+         }
+         .buttonStyle(QuickActionButtonStyle(state: action.state, traits: action.traits))
+         .disabled(action.attributes.contains(.disabled))
+-        .transition(.blurReplace)
++        .transition(.braveBlurReplace)
+         .id(action)
+       }
+     }
+@@ -298,7 +298,7 @@ private struct ActionButton: View {
+     }
+     .buttonStyle(MenuRowButtonStyle())
+     .disabled(action.attributes.contains(.disabled))
+-    .transition(.blurReplace)
++    .transition(.braveBlurReplace)
+     .id(action)
+   }
+ }
 diff --git a/ios/brave-ios/Sources/DataImporter/Models/SafariDataImportModel.swift b/ios/brave-ios/Sources/DataImporter/Models/SafariDataImportModel.swift
 index c53ecda4..16e93c05 100644
 --- a/ios/brave-ios/Sources/DataImporter/Models/SafariDataImportModel.swift
@@ -2499,6 +2565,28 @@ index 2a392bce..b8e7a298 100644
          } else {
            // 7% icon default is currently the background color used in Figma for this button styles
            // disabled state
+diff --git a/ios/brave-ios/Sources/DesignSystem/ViewModifiers/BlurReplaceTransition.swift b/ios/brave-ios/Sources/DesignSystem/ViewModifiers/BlurReplaceTransition.swift
+new file mode 100644
+index 00000000..8daa7bb6
+--- /dev/null
++++ b/ios/brave-ios/Sources/DesignSystem/ViewModifiers/BlurReplaceTransition.swift
+@@ -0,0 +1,16 @@
++// Copyright (c) 2026 The Brave Authors. All rights reserved.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++import SwiftUI
++
++extension AnyTransition {
++  @MainActor
++  public static var braveBlurReplace: AnyTransition {
++    if #available(iOS 17, *) {
++      return AnyTransition(BlurReplaceTransition(configuration: .downUp))
++    }
++    return .opacity
++  }
++}
 diff --git a/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingPlaylistView.swift b/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingPlaylistView.swift
 index 05ac7548..3e97af32 100644
 --- a/ios/brave-ios/Sources/Onboarding/Callouts/OnboardingPlaylistView.swift
@@ -2650,7 +2738,7 @@ index 72844d8c..c102a42f 100644
    func purchase() async -> Bool {
      isStoreOperationActive = true
 diff --git a/ios/brave-ios/Sources/Origin/OriginSettingsView.swift b/ios/brave-ios/Sources/Origin/OriginSettingsView.swift
-index 13a23311..683196c3 100644
+index 13a23311..d4a5fab1 100644
 --- a/ios/brave-ios/Sources/Origin/OriginSettingsView.swift
 +++ b/ios/brave-ios/Sources/Origin/OriginSettingsView.swift
 @@ -10,7 +10,7 @@ import Strings
@@ -2662,6 +2750,15 @@ index 13a23311..683196c3 100644
    @Environment(\.openURL) private var openURL
  
    public init(viewModel: OriginSettingsViewModel) {
+@@ -107,7 +107,7 @@ public struct OriginSettingsView: View {
+             viewModel.isRestartToastVisible = false
+           }
+         }
+-        .transition(.move(edge: .bottom).combined(with: .blurReplace))
++        .transition(AnyTransition.move(edge: .bottom).combined(with: .braveBlurReplace))
+       }
+     }
+   }
 diff --git a/ios/brave-ios/Sources/Origin/OriginSettingsViewModel.swift b/ios/brave-ios/Sources/Origin/OriginSettingsViewModel.swift
 index 21df1690..2c350170 100644
 --- a/ios/brave-ios/Sources/Origin/OriginSettingsViewModel.swift
