@@ -1708,9 +1708,18 @@ index 30f98302..732918ab 100644
                tabManager?.saveAllTabs()
              } else {
 diff --git a/ios/brave-ios/Sources/Brave/Frontend/Shields/LegacyShieldsPanelView.swift b/ios/brave-ios/Sources/Brave/Frontend/Shields/LegacyShieldsPanelView.swift
-index d389bb48..955ed607 100644
+index d389bb48..7db1591f 100644
 --- a/ios/brave-ios/Sources/Brave/Frontend/Shields/LegacyShieldsPanelView.swift
 +++ b/ios/brave-ios/Sources/Brave/Frontend/Shields/LegacyShieldsPanelView.swift
+@@ -82,7 +82,7 @@ struct LegacyShieldsPanelView: View {
+     }
+     .background(Color(braveSystemName: .containerBackground))
+     .frame(idealWidth: 360, alignment: .center)
+-    .toolbarVisibility(.hidden, for: .navigationBar)
++    .toolbar(.hidden, for: .navigationBar)
+   }
+ 
+   @ViewBuilder @MainActor private var headerView: some View {
 @@ -104,7 +104,7 @@ struct LegacyShieldsPanelView: View {
            height: ShieldsSwitch.size.height,
            alignment: .center
@@ -1834,6 +1843,19 @@ index c682703a..441143a1 100644
  
    // MARK: - Private
  
+diff --git a/ios/brave-ios/Sources/BraveShields/AdblockBlockedRequestsView.swift b/ios/brave-ios/Sources/BraveShields/AdblockBlockedRequestsView.swift
+index 5b14a37e..0858f41c 100644
+--- a/ios/brave-ios/Sources/BraveShields/AdblockBlockedRequestsView.swift
++++ b/ios/brave-ios/Sources/BraveShields/AdblockBlockedRequestsView.swift
+@@ -63,7 +63,7 @@ public struct AdblockBlockedRequestsView: View {
+     }
+     .navigationTitle(Strings.Shields.blockedRequestsTitle)
+     .searchable(text: $filterText)
+-    .toolbarVisibility(.visible, for: .navigationBar)
++    .toolbar(.visible, for: .navigationBar)
+     .onReceive(blockedRequestsPublisher.receive(on: DispatchQueue.main)) { blockedRequests in
+       allBlockedRequests = blockedRequests
+     }
 diff --git a/ios/brave-ios/Sources/BraveShields/BraveGlobalShieldStats.swift b/ios/brave-ios/Sources/BraveShields/BraveGlobalShieldStats.swift
 index f6b1a3cf..7c0c3803 100644
 --- a/ios/brave-ios/Sources/BraveShields/BraveGlobalShieldStats.swift
@@ -1944,6 +1966,19 @@ index af98f489..ec815e96 100644
  public class ShieldsPanelViewController: UIHostingController<ShieldsPanelView> {
    public init(
      url: URL,
+diff --git a/ios/brave-ios/Sources/BraveShields/ShredSiteSettingsView.swift b/ios/brave-ios/Sources/BraveShields/ShredSiteSettingsView.swift
+index 1939de00..2e78ec8b 100644
+--- a/ios/brave-ios/Sources/BraveShields/ShredSiteSettingsView.swift
++++ b/ios/brave-ios/Sources/BraveShields/ShredSiteSettingsView.swift
+@@ -62,7 +62,7 @@ public struct ShredSiteSettingsView: View {
+       }
+     }
+     .navigationTitle(Strings.Shields.shredSiteData)
+-    .toolbarVisibility(.visible, for: .navigationBar)
++    .toolbar(.visible, for: .navigationBar)
+   }
+ 
+   private var confirmationAlert: Alert {
 diff --git a/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveLoadingStyle.swift b/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveLoadingStyle.swift
 index 417def88..8bd07913 100644
 --- a/ios/brave-ios/Sources/BraveUI/SwiftUI/BraveLoadingStyle.swift
