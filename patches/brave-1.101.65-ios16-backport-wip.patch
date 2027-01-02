@@ -47,6 +47,18 @@ index 8180192e..a4418cf7 100644
  
      # make sure rebuilds when common files change
      inputs = brave_common_web_compile_inputs
+diff --git a/ios/BUILD.gn b/ios/BUILD.gn
+index bfc7ff72..23cfe1c3 100644
+--- a/ios/BUILD.gn
++++ b/ios/BUILD.gn
+@@ -259,6 +259,7 @@ ios_framework_bundle("brave_core_ios_framework") {
+     "//brave/ios/browser/ui",
+     "//brave/ios/components/constants",
+     "//brave/ios/web_view",
++    "//ios/chrome/app/resources:packed_resources",
+     "//ui/base",
+   ]
+ 
 diff --git a/ios/app/BUILD.gn b/ios/app/BUILD.gn
 index ca7529f1..8d16dea8 100644
 --- a/ios/app/BUILD.gn

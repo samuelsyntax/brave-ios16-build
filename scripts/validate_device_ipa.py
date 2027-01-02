@@ -110,6 +110,18 @@ def validate(archive, expected_id, maximum):
             issues.append(f"{bundle}: minimum iOS {version_text(minimum)} is too new")
     for required in {"Client.app", "BraveCore.framework"} - found:
         issues.append(f"{required}: missing inspected executable")
+    resource_dir = PAYLOAD_APP / "Frameworks" / "BraveCore.framework"
+    for resource in (
+        "en.lproj/locale.pak",
+        "resources.pak",
+        "chrome_100_percent.pak",
+        "chrome_200_percent.pak",
+        "chrome_300_percent.pak",
+        "brave_resources.pak",
+    ):
+        name = str(resource_dir / resource)
+        if name not in names or not archive.getinfo(name).file_size:
+            issues.append(f"{name}: missing or empty startup resource")
     for name in sorted(names):
         path = PurePosixPath(name)
         if path.suffix != ".dylib" or PAYLOAD_APP not in path.parents:
