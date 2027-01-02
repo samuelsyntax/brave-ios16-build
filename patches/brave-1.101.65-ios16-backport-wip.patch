@@ -78,6 +78,271 @@ index ca7529f1..8d16dea8 100644
      "UIKit.framework",
    ]
  }
+diff --git a/ios/brave-ios/App/BraveWidgets/AskBraveControlWidget.swift b/ios/brave-ios/App/BraveWidgets/AskBraveControlWidget.swift
+index c031a8da..f0e96cb2 100644
+--- a/ios/brave-ios/App/BraveWidgets/AskBraveControlWidget.swift
++++ b/ios/brave-ios/App/BraveWidgets/AskBraveControlWidget.swift
+@@ -10,6 +10,7 @@ import Strings
+ import SwiftUI
+ import WidgetKit
+ 
++@available(iOS 18.0, *)
+ struct AskBraveControlWidget: ControlWidget {
+   var body: some ControlWidgetConfiguration {
+     if #available(iOS 26.0, *) {
+diff --git a/ios/brave-ios/App/BraveWidgets/BraveSearchControlWidget.swift b/ios/brave-ios/App/BraveWidgets/BraveSearchControlWidget.swift
+index 85666f57..03abcda1 100644
+--- a/ios/brave-ios/App/BraveWidgets/BraveSearchControlWidget.swift
++++ b/ios/brave-ios/App/BraveWidgets/BraveSearchControlWidget.swift
+@@ -10,6 +10,7 @@ import Strings
+ import SwiftUI
+ import WidgetKit
+ 
++@available(iOS 18.0, *)
+ struct BraveSearchControlWidget: ControlWidget {
+   var body: some ControlWidgetConfiguration {
+     if #available(iOS 26.0, *) {
+diff --git a/ios/brave-ios/App/BraveWidgets/BraveWidgets.swift b/ios/brave-ios/App/BraveWidgets/BraveWidgets.swift
+index 647ea83d..d44dfbd9 100644
+--- a/ios/brave-ios/App/BraveWidgets/BraveWidgets.swift
++++ b/ios/brave-ios/App/BraveWidgets/BraveWidgets.swift
+@@ -17,7 +17,35 @@ struct BraveWidgets: WidgetBundle {
+     StatsWidget()
+     LockScreenShortcutWidget()
+     LockScreenFavoriteWidget()
+-    BraveSearchControlWidget()
+-    AskBraveControlWidget()
++    if #available(iOS 18, *) {
++      BraveSearchControlWidget()
++    }
++    if #available(iOS 18, *) {
++      AskBraveControlWidget()
++    }
++  }
++}
++
++extension View {
++  @ViewBuilder
++  func braveWidgetBackground<Background: View>(
++    @ViewBuilder _ content: () -> Background
++  ) -> some View {
++    if #available(iOS 17, *) {
++      containerBackground(for: .widget) { content() }
++    } else {
++      background { content() }
++    }
++  }
++}
++
++extension Image {
++  @ViewBuilder
++  func braveWidgetFullColor() -> some View {
++    if #available(iOS 18, *) {
++      widgetAccentedRenderingMode(.fullColor)
++    } else {
++      self
++    }
+   }
+ }
+diff --git a/ios/brave-ios/App/BraveWidgets/FavoritesWidget.swift b/ios/brave-ios/App/BraveWidgets/FavoritesWidget.swift
+index 6b1bb8f8..2516e1e7 100644
+--- a/ios/brave-ios/App/BraveWidgets/FavoritesWidget.swift
++++ b/ios/brave-ios/App/BraveWidgets/FavoritesWidget.swift
+@@ -56,7 +56,7 @@ struct FaviconImage: View {
+   var body: some View {
+     Image(uiImage: image)
+       .resizable()
+-      .widgetAccentedRenderingMode(.fullColor)
++      .braveWidgetFullColor()
+       .aspectRatio(1, contentMode: .fit)
+       .frame(maxWidth: .infinity, maxHeight: .infinity)
+       .clipped()
+@@ -68,7 +68,7 @@ private struct NoFavoritesFoundView: View {
+   var body: some View {
+     VStack {
+       Image("brave-icon")
+-        .widgetAccentedRenderingMode(.fullColor)
++        .braveWidgetFullColor()
+         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+       Text(Strings.Widgets.noFavoritesFound)
+         .multilineTextAlignment(.center)
+@@ -91,7 +91,7 @@ private struct FavoritesView: View {
+       }
+     }
+     .frame(maxWidth: .infinity, maxHeight: .infinity)
+-    .containerBackground(for: .widget) { Color(UIColor(braveSystemName: .containerHighlight)) }
++    .braveWidgetBackground { Color(UIColor(braveSystemName: .containerHighlight)) }
+   }
+ }
+ 
+diff --git a/ios/brave-ios/App/BraveWidgets/LockScreenFavoriteWidget.swift b/ios/brave-ios/App/BraveWidgets/LockScreenFavoriteWidget.swift
+index b3f9807d..8a5d27a6 100644
+--- a/ios/brave-ios/App/BraveWidgets/LockScreenFavoriteWidget.swift
++++ b/ios/brave-ios/App/BraveWidgets/LockScreenFavoriteWidget.swift
+@@ -86,7 +86,7 @@ private struct LockScreenFavoriteView: View {
+   var body: some View {
+     ZStack {
+       AccessoryWidgetBackground()
+-        .containerBackground(for: .widget) { EmptyView() }
++        .braveWidgetBackground { EmptyView() }
+       if let fav = entry.favorite {
+         Group {
+           if let attributes = fav.favicon, let image = attributes.image {
+diff --git a/ios/brave-ios/App/BraveWidgets/LockScreenShortcutWidget.swift b/ios/brave-ios/App/BraveWidgets/LockScreenShortcutWidget.swift
+index 86aef515..90484d80 100644
+--- a/ios/brave-ios/App/BraveWidgets/LockScreenShortcutWidget.swift
++++ b/ios/brave-ios/App/BraveWidgets/LockScreenShortcutWidget.swift
+@@ -81,7 +81,7 @@ struct LockScreenShortcutView: View {
+   var body: some View {
+     ZStack {
+       AccessoryWidgetBackground()
+-        .containerBackground(for: .widget) { EmptyView() }
++        .braveWidgetBackground { EmptyView() }
+       Group {
+         if let widgetShortcut = entry.widgetShortcut {
+           widgetShortcut.image
+diff --git a/ios/brave-ios/App/BraveWidgets/ShortcutsWidget.swift b/ios/brave-ios/App/BraveWidgets/ShortcutsWidget.swift
+index 0e83fca0..fac08160 100644
+--- a/ios/brave-ios/App/BraveWidgets/ShortcutsWidget.swift
++++ b/ios/brave-ios/App/BraveWidgets/ShortcutsWidget.swift
+@@ -152,7 +152,7 @@ private struct ShortcutsView: View {
+               Text(Strings.Widgets.shortcutsEnterURLButton)
+             } icon: {
+               Image("brave-logo-no-bg-small")
+-                .widgetAccentedRenderingMode(.fullColor)
++                .braveWidgetFullColor()
+             }
+             .foregroundColor(Color(braveSystemName: .textPrimary))
+             .frame(maxWidth: .infinity)
+@@ -197,7 +197,7 @@ private struct ShortcutsView: View {
+       .frame(maxHeight: .infinity)
+     }
+     .padding(8)
+-    .containerBackground(for: .widget) { Color(UIColor(braveSystemName: .containerHighlight)) }
++    .braveWidgetBackground { Color(UIColor(braveSystemName: .containerHighlight)) }
+   }
+ }
+ 
+diff --git a/ios/brave-ios/App/BraveWidgets/SingleStatWidget.swift b/ios/brave-ios/App/BraveWidgets/SingleStatWidget.swift
+index d90db48e..cb2959ba 100644
+--- a/ios/brave-ios/App/BraveWidgets/SingleStatWidget.swift
++++ b/ios/brave-ios/App/BraveWidgets/SingleStatWidget.swift
+@@ -78,7 +78,7 @@ private struct StatView: View {
+         Spacer()
+         Image("brave-icon-no-bg")
+           .resizable()
+-          .widgetAccentedRenderingMode(.fullColor)
++          .braveWidgetFullColor()
+           .aspectRatio(contentMode: .fit)
+           .frame(height: 24)
+           .unredacted()
+@@ -95,7 +95,7 @@ private struct StatView: View {
+         .unredacted()
+     }
+     .frame(maxWidth: .infinity, alignment: .leading)
+-    .containerBackground(for: .widget) { Color(UIColor(braveSystemName: .pageBackground)) }
++    .braveWidgetBackground { Color(UIColor(braveSystemName: .pageBackground)) }
+     .foregroundColor(Color(braveSystemName: .textPrimary))
+   }
+ }
+diff --git a/ios/brave-ios/App/BraveWidgets/StatsWidget.swift b/ios/brave-ios/App/BraveWidgets/StatsWidget.swift
+index 2948950b..b1be54b6 100644
+--- a/ios/brave-ios/App/BraveWidgets/StatsWidget.swift
++++ b/ios/brave-ios/App/BraveWidgets/StatsWidget.swift
+@@ -65,7 +65,7 @@ private struct StatsView: View {
+         Spacer()
+         Image("brave-icon-no-bg")
+           .resizable()
+-          .widgetAccentedRenderingMode(.fullColor)
++          .braveWidgetFullColor()
+           .aspectRatio(contentMode: .fit)
+           .frame(height: 24)
+       }
+@@ -98,7 +98,7 @@ private struct StatsView: View {
+     .frame(maxWidth: .infinity, maxHeight: .infinity)
+     .padding(.vertical, 12)
+     .padding(.horizontal, 16)
+-    .containerBackground(for: .widget) { Color(UIColor(braveSystemName: .pageBackground)) }
++    .braveWidgetBackground { Color(UIColor(braveSystemName: .pageBackground)) }
+     .foregroundColor(Color(braveSystemName: .textPrimary))
+   }
+ }
+diff --git a/ios/brave-ios/App/BraveWidgets/TopNewsListWidget.swift b/ios/brave-ios/App/BraveWidgets/TopNewsListWidget.swift
+index 5edbb679..5940528d 100644
+--- a/ios/brave-ios/App/BraveWidgets/TopNewsListWidget.swift
++++ b/ios/brave-ios/App/BraveWidgets/TopNewsListWidget.swift
+@@ -92,7 +92,7 @@ private struct TopNewsListView: View {
+       HStack(spacing: 4) {
+         Image("brave-icon-no-bg")
+           .resizable()
+-          .widgetAccentedRenderingMode(.fullColor)
++          .braveWidgetFullColor()
+           .aspectRatio(contentMode: .fit)
+           .frame(width: 16, height: 16)
+         Text(Strings.Widgets.braveNews)
+@@ -155,7 +155,7 @@ private struct TopNewsListView: View {
+                       .overlay(
+                         Image(uiImage: image)
+                           .resizable()
+-                          .widgetAccentedRenderingMode(.fullColor)
++                          .braveWidgetFullColor()
+                           .aspectRatio(contentMode: .fill)
+                       )
+                       .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+@@ -207,7 +207,7 @@ private struct TopNewsListView: View {
+         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+       }
+     }
+-    .containerBackground(for: .widget) { Color(braveSystemName: .containerBackground) }
++    .braveWidgetBackground { Color(braveSystemName: .containerBackground) }
+   }
+ }
+ 
+diff --git a/ios/brave-ios/App/BraveWidgets/TopNewsWidget.swift b/ios/brave-ios/App/BraveWidgets/TopNewsWidget.swift
+index 65be71e2..f9611b2e 100644
+--- a/ios/brave-ios/App/BraveWidgets/TopNewsWidget.swift
++++ b/ios/brave-ios/App/BraveWidgets/TopNewsWidget.swift
+@@ -154,7 +154,7 @@ private struct LockScreenTopNewsView: View {
+       .allowsTightening(true)
+       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+       .widgetURL(topic.url)
+-      .containerBackground(for: .widget) { Color.clear }
++      .braveWidgetBackground { Color.clear }
+     } else {
+       VStack(spacing: 4) {
+         if entry.isDisabledByPolicy {
+@@ -185,7 +185,7 @@ private struct LockScreenTopNewsView: View {
+       }
+       .allowsTightening(true)
+       .frame(maxWidth: .infinity, maxHeight: .infinity)
+-      .containerBackground(for: .widget) { Color.clear }
++      .braveWidgetBackground { Color.clear }
+     }
+   }
+ }
+@@ -224,11 +224,11 @@ private struct WidgetTopNewsView: View {
+       }
+       .padding()
+       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+-      .containerBackground(for: .widget) {
++      .braveWidgetBackground {
+         if let image = entry.image {
+           Image(uiImage: image)
+             .resizable()
+-            .widgetAccentedRenderingMode(.fullColor)
++            .braveWidgetFullColor()
+             .aspectRatio(contentMode: .fill)
+             .overlay(
+               LinearGradient(
+@@ -266,7 +266,7 @@ private struct WidgetTopNewsView: View {
+       }
+       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+       .padding()
+-      .containerBackground(for: .widget) {
++      .braveWidgetBackground {
+         if !entry.isDisabledByPolicy {
+           LinearGradient(braveSystemName: .primaryGradient)
+             .mask {
 diff --git a/ios/brave-ios/App/Client.xcodeproj/project.pbxproj b/ios/brave-ios/App/Client.xcodeproj/project.pbxproj
 index 079dd325..ba9f05d2 100644
 --- a/ios/brave-ios/App/Client.xcodeproj/project.pbxproj
