@@ -2026,6 +2026,27 @@ index d5ddabd0..6e3826fc 100644
    var now: () -> Date = { .now }
  
    init(
+diff --git a/ios/brave-ios/Sources/BraveNews/Cards/BraveNewsOptInView.swift b/ios/brave-ios/Sources/BraveNews/Cards/BraveNewsOptInView.swift
+index 80fdf8d6..dcd08162 100644
+--- a/ios/brave-ios/Sources/BraveNews/Cards/BraveNewsOptInView.swift
++++ b/ios/brave-ios/Sources/BraveNews/Cards/BraveNewsOptInView.swift
+@@ -74,10 +74,12 @@ public class BraveNewsOptInView: UIView, FeedCardContent {
+     $0.setTitle(Strings.BraveNews.learnMoreTitle, for: .normal)
+     $0.titleLabel?.font = .systemFont(ofSize: 15.0, weight: .semibold)
+     $0.setTitleColor(.white, for: .normal)
+-    $0.hoverStyle = .init(
+-      effect: .highlight,
+-      shape: .capsule.inset(by: .init(top: 0, left: -8, bottom: 0, right: -8))
+-    )
++    if #available(iOS 17, *) {
++      $0.hoverStyle = .init(
++        effect: .highlight,
++        shape: .capsule.inset(by: .init(top: 0, left: -8, bottom: 0, right: -8))
++      )
++    }
+   }
+ 
+   public required init() {
 diff --git a/ios/brave-ios/Sources/BraveNews/Customize/NewsSettingsView.swift b/ios/brave-ios/Sources/BraveNews/Customize/NewsSettingsView.swift
 index 329bc792..9d3b69cc 100644
 --- a/ios/brave-ios/Sources/BraveNews/Customize/NewsSettingsView.swift
